@@ -6,15 +6,16 @@
 
 [**haruka.pro**](https://haruka.pro) · [中文](https://haruka.pro/zh-hans/) · [繁體](https://haruka.pro/zh-hant/) · [日本語](https://haruka.pro/ja/)
 
-<a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-0b1220?style=for-the-badge&logo=rust&logoColor=white" alt="Rust"></a>
-<a href="https://webassembly.org"><img src="https://img.shields.io/badge/WebAssembly-0b1220?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly"></a>
-<a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-0b1220?style=for-the-badge&logo=threedotjs&logoColor=white" alt="three.js"></a>
-<a href="https://www.khronos.org/webgl/"><img src="https://img.shields.io/badge/WebGL-0b1220?style=for-the-badge&logo=webgl&logoColor=white" alt="WebGL"></a>
-<a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-0b1220?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript"></a>
-<a href="https://vite.dev"><img src="https://img.shields.io/badge/Vite-0b1220?style=for-the-badge&logo=vite&logoColor=white" alt="Vite"></a>
-<a href="https://workers.cloudflare.com"><img src="https://img.shields.io/badge/Cloudflare%20Workers-0b1220?style=for-the-badge&logo=cloudflareworkers&logoColor=white" alt="Cloudflare Workers"></a>
+<a href="https://www.rust-lang.org"><img src="docs/badges/rust.svg" height="36" alt="Rust"></a>
+<a href="https://webassembly.org"><img src="docs/badges/webassembly.svg" height="36" alt="WebAssembly"></a>
+<a href="https://threejs.org"><img src="docs/badges/threedotjs.svg" height="36" alt="three.js"></a>
+<a href="https://www.khronos.org/webgl/"><img src="docs/badges/webgl.svg" height="36" alt="WebGL"></a>
+<a href="https://www.typescriptlang.org"><img src="docs/badges/typescript.svg" height="36" alt="TypeScript"></a>
+<a href="https://vite.dev"><img src="docs/badges/vite.svg" height="36" alt="Vite"></a>
+<a href="https://workers.cloudflare.com"><img src="docs/badges/cloudflareworkers.svg" height="36" alt="Cloudflare Workers"></a>
+<a href="https://www.python.org"><img src="docs/badges/python.svg" height="36" alt="Python"></a>
 
-<a href="https://haruka.pro"><img src="docs/pictures/journey.webp" width="960" alt="The Earth, the space station, the launch of Voyager 1 and its way out of the solar system, Saturn, Scorpius falling apart, the galaxies and a black hole"></a>
+<a href="https://haruka.pro"><img src="docs/pictures/journey.webp" width="960" alt="From the Earth past the space station, with Cassini to Saturn and with Voyager 1 out of the solar system, to Scorpius, the black hole in the middle of the Milky Way and the galaxies"></a>
 
 </div>
 

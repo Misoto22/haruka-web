@@ -16,8 +16,15 @@ import { AU_KM, DAY } from './units';
 
 const noon = (day: string) => Date.parse(`${day}T12:00Z`);
 const HOME = 'launch', END = 'now', OVER = 'end', EDGE = 'edge';
-/** Seconds from one stop to the next, the share of them that is spent at it, and seconds of a jump. */
-const LEG = 4.6, REST = 0.3, JUMP = 1.3;
+/** Seconds on the way to a stop and at it, and seconds of a jump. */
+const LEG = 3.2, REST = 1.4, JUMP = 1.3;
+/** Seconds for one turn around the Sun, or around the point behind the Earth, which takes half a year, where there are many of them, and for all of them at most. */
+const TURN = 1.25, TURNS = 27;
+const YEAR = 365.25;
+/** From 0 to 1 at an even pace, but for the beginning and the end: many turns must not whirl in the middle. */
+const evenly = (t: number, soft = 0.1) => (t < soft ? t * t / (2 * soft) : t > 1 - soft ? 1 - soft - (1 - t) ** 2 / (2 * soft) : t - soft / 2) / (1 - soft);
+/** The larger of two, without a sudden turn where one takes over from the other. */
+const larger = (a: number, b: number, soft: number) => (b <= a - soft ? a : b >= a + soft ? b : a + (b - a + soft) ** 2 / (4 * soft));
 const WAIT = 4;
 /** How much of the line the launch takes, where the way from one stop to the next is 1. */
 const HEAD = 0.7;
@@ -70,6 +77,10 @@ export class Route {
   readonly short: boolean;
   /** Speeds at the stops where the probe is so fast that its places from day to day would not tell. */
   private readonly paces: (number | undefined)[];
+  /** When the way to a stop ends and the way from it begins. What is shown from close by lies between them, so the clock never runs back. */
+  private readonly spans: [number, number][];
+  /** Seconds that the way from a stop to the next takes. */
+  private readonly legs: number[];
 
   /** Whether it is no more, so that the line ends before today. */
   private readonly over: boolean;
@@ -87,6 +98,9 @@ export class Route {
     this.keys = [HOME, ...stops.map(([key]) => key), ended ? OVER : END];
     this.paces = [undefined, ...stops.map(([, , pace]) => pace), undefined];
     this.times = [SITES[body.key] ? launchOf(body) : noon(launched), ...stops.map(([, day]) => noon(day)), ended ? noon(ended) : Date.now()];
+    this.spans = this.times.map((time, i) => { const pass = !still && i && i < this.keys.length - 1 ? passAt(body, time) : undefined; return pass ? [pass.at - pass.half, pass.at + pass.half] : [time, time]; });
+    if (SITES[body.key]) this.spans[0] = [this.times[0], awayAt(body)];
+    this.legs = this.times.slice(1).map((_, i) => clamp((this.near ? (this.spans[i + 1][0] - this.spans[i][1]) / DAY / YEAR * 2 : turnsOf(body, this.spans[i][1], this.spans[i + 1][0])) * TURN, LEG, TURNS));
     this.pos = this.run = this.last;
     this.range.min = String(-this.head);
     this.range.max = String(this.last);
@@ -110,6 +124,8 @@ export class Route {
   get stop() { return this.short ? (this.head + this.mark > 0.96 && !this.jump ? 1 : 0) : Math.min(this.last, Math.floor(this.pos + 0.02)); }
   /** Whether the picture runs by itself. */
   get moving() { return this.playing || !!this.lift || !!this.scene || this.wait > 0 || !!this.jump || !!this.cut || Math.abs(this.wanted - this.zoom) > 0.002; }
+  /** Whether the launch still shows the way as it hangs on the Earth, before both can be told apart from afar. */
+  get tied() { const { lift } = this; return !!lift && !!climbOf(this.body) && lift.t < lift.length - 4.8; }
   /** While it winds back, no stop is told. */
   get winding() { return !!this.cut || (this.wait > 0 && !this.lift); }
 
@@ -121,8 +137,9 @@ export class Route {
     if (this.fresh) return Date.now();
     if (this.short) return this.times[this.stop];
     // While it leaves the Earth the clock is that of the launch.
-    if (this.lift && !this.pos) return Math.min(this.times[0] + this.lift.flown * 1000, awayAt(this.body));
+    if (this.lift) return Math.min(this.times[0] + this.lift.flown * 1000, awayAt(this.body)) + (this.pos ? this.timeAt(this.pos) - awayAt(this.body) : 0);
     const { within, scene } = this, time = this.timeAt(this.pos);
+    if (scene?.live && scene.pass) return scene.pass.at + this.passed * scene.pass.half;
     return within ? mix(time, scene!.pass!.at + this.passed * scene!.pass!.half, within) : time;
   }
   /** Time in a fly-by, from -1 to 1; it goes slower where the planet pulls hardest. */
@@ -145,25 +162,26 @@ export class Route {
   }
   private timeAt(pos: number) {
     const i = Math.min(this.last - 1, Math.floor(pos));
-    return mix(i ? this.times[i] : awayAt(this.body), this.times[i + 1], pos - i);
+    return mix(this.spans[i][1], this.spans[i + 1][0], pos - i);
   }
 
   /** From the Sun, in AU, how far the view should reach. At the end it takes in the edge of the solar wind as well. */
   private get span() { const h = halfWay(this.at); return 1 - h; }
   get reach() {
-    const r = Math.max(1.3, this.at.length());
+    const r = larger(1.3, this.at.length(), 0.25);
     // Only for those that left the planets behind the edge is worth showing.
     return this.span * mix(r, Math.max(r, r > 20 ? HELIOPAUSE : 0), smooth(this.last - 1, this.last, this.pos));
   }
 
   /** How fast a planet would whirl around the Sun, from 0 to 1, where the probe has long left it behind: years pass in seconds. */
   whirl({ key, orbit }: Body): number {
-    if (this.scene) return 0;
+    // Who hardly moves is worth looking at, but those that were gone on the way there would only come and go.
+    if (this.scene?.pass?.planet.key === key) return 0;
     // Beside an Earth that is held still, everything else would run around it.
     if (this.near) return key !== EARTH.key && this.pos > 0.02 && this.pos < this.last - 0.02 ? 1 : 0;
     if (!orbit || (this.pos >= this.last && !this.jump)) return 0;
-    const year = (360 * 36_525) / orbit[6], { jump } = this, i = Math.min(this.last - 1, Math.floor(this.pos));
-    const [days, seconds] = jump ? [Math.abs(this.timeAt(jump.to) - this.timeAt(jump.from)) / DAY, jump.seconds] : [(this.times[i + 1] - this.times[i]) / DAY, this.leg(i) * (1 - REST)];
+    const year = (360 * 36_525) / orbit[6], { jump } = this, i = Math.min(this.last - 1, Math.max(0, Math.floor(this.pos) - (this.scene ? 1 : 0)));
+    const [days, seconds] = jump ? [Math.abs(this.timeAt(jump.to) - this.timeAt(jump.from)) / DAY, jump.seconds] : [(this.times[i + 1] - this.times[i]) / DAY, this.legs[i]];
     const left = jump ? 1 : smooth(1.4, 2.4, this.at.length() / orbit[0]);
     return smooth(0.14, 0.28, days / year / seconds) * left;
   }
@@ -236,8 +254,8 @@ export class Route {
   moment(time: number) {
     const i = this.times.findIndex((at, n) => n > 0 && n < this.last && Math.abs(at - time) < 30 * DAY);
     if (i > 0) { this.pass(i, () => { this.look(i, false); }); return; }
-    const n = clamp(this.times.findIndex((at) => at > time) - 1, 0, this.last - 1), start = n ? this.times[n] : awayAt(this.body);
-    this.pass(n + clamp((time - start) / (this.times[n + 1] - start)));
+    const n = clamp(this.times.findIndex((at) => at > time) - 1, 0, this.last - 1), start = this.spans[n][1];
+    this.pass(n + clamp((time - start) / (this.spans[n + 1][0] - start)));
   }
   /** Comes close to a stop, if there is something to see. */
   private look(stop: number, onward: boolean) {
@@ -297,21 +315,19 @@ export class Route {
 
   private forward(dt: number) {
     if (this.short) return;
-    const was = this.run;
-    this.run = Math.min(this.last, this.run + dt / this.leg(Math.min(this.last - 1, Math.floor(this.run))));
-    const i = Math.floor(this.run), there = Math.floor(was) + 1 - REST;
-    this.pos = i + smooth(0, 1 - REST, this.run - i);
+    const was = this.run, leg = this.legs[Math.min(this.last - 1, Math.floor(was))], way = leg / (leg + REST);
+    this.run = Math.min(this.last, was + dt / (leg + REST));
+    const i = Math.floor(this.run), there = Math.floor(was) + way, part = clamp((this.run - i) / way);
+    this.pos = i + (leg > LEG * 2 ? evenly(part) : smooth(0, 1, part));
+    // At the stop itself the clock is already that of the way onwards.
+    if (this.run < there) this.pos = Math.min(this.pos, i + 1 - 1e-6);
     if (was < there && this.run >= there && this.look(Math.ceil(there), true)) this.pos = Math.ceil(there);
-  }
-  /** Seconds for one part of the way: longer where the probe goes around the Sun many times. */
-  private leg(i: number) {
-    const around = this.at.length() < 1 ? (this.times[i + 1] - this.times[i]) / DAY / 150 : 0;
-    return Math.max(LEG, Math.min(20, around * 1.3));
   }
   prepare(renderer: WebGLRenderer) { this.launch?.prepare(renderer); }
 
   /** Writes the stops under the line. */
   rule() {
+    pick('#route .stops').style.setProperty('--count', `${this.keys.length}`);
     pick('#route .stops').replaceChildren(...this.keys.map((key, i) => {
       const button = document.createElement('button'), year = document.createElement('small');
       button.textContent = nameOf(key);
@@ -355,6 +371,18 @@ export class Route {
       ],
     };
   }
+}
+
+/** How often a probe goes around the Sun between two moments. */
+function turnsOf(body: Body, from: number, to: number) {
+  let sum = 0, was = flownAt(body, from);
+  for (let time = from; time < to;) {
+    time = Math.min(to, time + (was.length() < 1.6 ? 1 : 20) * DAY);
+    const at = flownAt(body, time);
+    sum += was.angleTo(at);
+    was = at;
+  }
+  return sum / (2 * Math.PI);
 }
 
 /** A fly-by that hardly changed the speed needs only one figure. */

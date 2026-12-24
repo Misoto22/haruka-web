@@ -230,6 +230,17 @@ async function start() {
       ((line as Line).material as ShaderMaterial).uniforms.uWhirl.value = value;
     }
   }
+  /** The side from which a flight is told best, how fast the view turns there on the way, and whether somebody has turned it by hand. */
+  const bearing = { yaw: 0, pace: 0, free: false };
+  const apartFrom = (to: number) => Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw));
+  /** The launch leaves the view where it is; from there it goes over slowly while the line runs. */
+  function turnToBearing(route: Route, dt: number) {
+    if (pointers.size) bearing.free = true;
+    if (route.lift) bearing.free = false;
+    const off = apartFrom(bearing.yaw), wanted = bearing.free || route.lift || route.scene || route.short || !route.moving ? 0 : clamp(off * 0.6, -0.16, 0.16);
+    bearing.pace += (wanted - bearing.pace) * (1 - Math.exp(-dt * 2.5));
+    if (!route.scene && !route.lift && !bearing.free) yaw += bearing.pace * dt;
+  }
   /** Where the Earth stood around the Sun in the last picture of a flight that is told beside it. */
   let turnedTo: number | null = null;
   /** How fast the sky runs by then: years pass in seconds, and the stars step back. */
@@ -269,7 +280,8 @@ async function start() {
     if (flight || swap) { next = { key: '', run: () => openRoute(craft, moment) }; return; }
     if (!isReady(craft.body!)) { const from = focus; void loadFlights().then(() => { if (!route && focus === from) openRoute(craft, moment); }, (error) => { console.warn('flight did not load', error); if (!route && focus === from && isReady(craft.body!)) openRoute(craft, moment); }); return; }
     note('use', 'mission');
-    route = new Route(craft.body!, () => leaveRoute(() => visit(craft)), sharpness, calm.matches, dip);
+    route = new Route(craft.body!, () => leaveRoute(() => visit(craft)), sharpness, calm.matches, (then) => dip(() => { then(); if (route && !route.lift && !route.short && !bearing.free) yaw = bearing.yaw; }));
+    Object.assign(bearing, { pace: 0, free: false });
     if (!route.near || !route.short) trace.load(route);
     turnedTo = null;
     spin = 0;
@@ -289,12 +301,13 @@ async function start() {
     const far = Math.atan2(x, z) - Math.acos(near);
     flight!.seconds = calm.matches ? 0.01 : 4;
     flight!.turn = { yaw, pitch, by: { yaw: Math.atan2(Math.sin(far - yaw), Math.cos(far - yaw)), pitch: high - pitch } };
+    bearing.yaw = far;
     aim = null;
     route.wish = moment;
   }
   /** The Earth on the left and the point behind it on the right, both seen from a little above. */
   function besideEarth(route: Route) {
-    const out = turned([1, 0, 0], route.time), to = Math.atan2(out.x, out.z) - 1.15, by = { yaw: Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)), pitch: 0.5 - pitch };
+    const out = turned([1, 0, 0], route.time), to = bearing.yaw = Math.atan2(out.x, out.z) - 1.15, by = { yaw: Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)), pitch: 0.5 - pitch };
     if (flight) flight.turn = { yaw, pitch, by }; else { yaw = to; pitch = 0.5; }
   }
   function leaveRoute(then: () => void) {
@@ -895,6 +908,16 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     if (spot.w <= 0) return null;
     return { x: (spot.x / spot.w + 1) * 0.5 * innerWidth, y: (1 - spot.y / spot.w) * 0.5 * innerHeight };
   };
+  /** How much of the way hangs on the Earth. It is let go only where the Earth and the craft stand at one place on the screen: before that the
+   *  line would leave the Earth for an empty place, and nobody could tell why. */
+  const holdOf = (route: Route, dt: number) => {
+    if (route.tied) return 1;
+    const held = trace.hold.value;
+    if (held < 0.001) return 0;
+    if (!route.lift) return held * Math.exp(-dt * 3);
+    const home = project(placeAt(EARTH, route.time).divideScalar(PC_AU)), craft = project(wayOf(route.body).at(route.time).divideScalar(PC_AU));
+    return home && craft ? Math.min(held, smooth(16, 44, Math.hypot(home.x - craft.x, home.y - craft.y))) : held;
+  };
   /** Where the ruler begins. */
   let ground = 0;
   /** How far the view has left the close-up, from 0 to 1. */
@@ -1130,7 +1153,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
         if (!route.near) {
           setTime(route.time);
           solar.find((s) => s.body === route!.body)!.at.copy(route.at).divideScalar(PC_AU);
-          trace.follow(route.time);
+          trace.follow(route.time, holdOf(route, dt));
           drift.copy(middleOf(route.at, route.zoom).divideScalar(PC_AU));
         } else if (!route.short) {
           setTime(route.time);
@@ -1139,12 +1162,14 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
           // The view goes around the Sun with the Earth, or the loops would whirl around it.
           const at = earthTurn(route.time), by = turnedTo === null ? 0 : Math.atan2(Math.sin(at - turnedTo), Math.cos(at - turnedTo));
           yaw += by;
+          bearing.yaw += by;
           spin += (smooth(0.15, 0.9, Math.abs(by) / Math.max(dt, 0.001)) - spin) * (1 - Math.exp(-dt * 5));
           turnedTo = at;
           // The Earth has moved on since the start of this picture.
           lookAt.copy(earth.at);
           drift.copy(beyond(route));
         }
+        turnToBearing(route, dt);
         place = goal = placeOf(routeAu(), closest(route.near ? earth : sun));
         routeGain = 1;
       }
@@ -1244,7 +1269,9 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
       centre.copy(gliding.eye).addScaledVector(toward, -distancePc);
     }
     launch?.aim(toward, up, ease(liftGain));
-    if (launch?.round && route?.lift && liftGain === 1) { yaw = Math.atan2(toward.x, toward.z); pitch = Math.asin(clamp(toward.y, -1, 1)) - raise(place); yawSpeed = pitchSpeed = 0; }
+    if (launch?.stays && route?.lift && liftGain === 1) { yaw = Math.atan2(toward.x, toward.z); pitch = Math.asin(clamp(toward.y, -1, 1)) - raise(place); yawSpeed = pitchSpeed = 0; }
+    // Before it is high up, the line may still be drawn elsewhere, and the flight is then told from its best side.
+    else if (launch && route?.lift && launch.t > 15) { yaw += apartFrom(launch.bearing) * (liftGain === 1 ? 1 : 1 - Math.exp(-dt * 7)); yawSpeed = 0; }
     veil = launch ? Math.max(1 - liftGain, launch.reveal) : 1;
     level = levelOf(au, shown);
     expect(mode === 'roam' && place < 0.3 && !shown.globe.ready);
@@ -1664,7 +1691,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     } else if (route.near && routeGain > 0.6 && veil > 0.6) put(earth, false);
     else if (routeGain > 0.6 && veil > 0.6) {
       route.keys.slice(0, -1).forEach((key, i) => {
-        const at = i <= route.stop && project(wayOf(route.body).at(route.times[i]).divideScalar(PC_AU));
+        const at = i <= route.stop && (i > 0 || trace.hold.value < 0.6) && project((i ? wayOf(route.body).at(route.times[i]) : trace.start).divideScalar(PC_AU));
         if (at) labels.push({ ...at, x: at.x + 5, left: at.x - 5, around: 18, id: `stop-${key}`, text: nameOf(key), detail: String(new Date(route.times[i]).getUTCFullYear()), main: i === route.stop, go: () => route.go(i) });
       });
       const rim = trace.shellGain.value > 0.35 && rimAt();

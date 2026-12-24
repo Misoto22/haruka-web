@@ -1,13 +1,13 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Points, RingGeometry, ShaderMaterial, SphereGeometry, Vector3, type IUniform } from 'three';
 import { EARTH, placeAt, SOLAR, type Body } from './bodies';
 import { smooth } from './curves';
-import { DOT_FRAGMENT, DOT_VERTEX, SHELL_FRAGMENT, SHELL_VERTEX, TRACE_FRAGMENT, TRACE_VERTEX } from './glsl';
+import { DOT_FRAGMENT, DOT_VERTEX, HELD_VERTEX, SHELL_FRAGMENT, SHELL_VERTEX, TRACE_FRAGMENT, TRACE_VERTEX } from './glsl';
 import { loopsOf, wayOf } from './flights';
 import { earthTurn } from './crafts';
 import { HELIOPAUSE, leftAt, type Route } from './route';
 import { SITES } from './sites';
 import { colorOf } from './theme';
-import { daysAt } from './units';
+import { daysAt, timeAt } from './units';
 
 const flat = { transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending };
 const accent = () => new Color().setStyle(colorOf('accent'), 'srgb-linear');
@@ -54,6 +54,11 @@ export class Trace {
   private readonly edge = { value: NEVER };
   /** In so many days a turn around the Sun fades; 0 where the way leads outwards and stays. */
   private readonly stay = { value: 0 };
+  /** How much of the way still hangs on the Earth, from 1 to 0, and where the Earth is. */
+  readonly hold = { value: 0 };
+  private readonly home = { value: new Vector3() };
+  private readonly launched = new Vector3();
+  private readonly launchedFrom = new Vector3();
   /** What lies outside of the ways of all probes that got there, while none is retraced. */
   private readonly exits = new Group();
   private readonly gates: Mesh<RingGeometry, MeshBasicMaterial>[] = [];
@@ -67,7 +72,10 @@ export class Trace {
       ...flat, side: DoubleSide, vertexShader: TRACE_VERTEX, fragmentShader: TRACE_FRAGMENT,
       uniforms: { uColor: { value: accent() }, uOutside: { value: OUTSIDE }, uGain: gain, uDay: day, uEdge: edge, uHeight: this.size, uStay: this.stay },
     });
-    this.line = new Mesh(new BufferGeometry(), drawn(this.gain, this.day, this.edge));
+    const line = drawn(this.gain, this.day, this.edge);
+    line.vertexShader = HELD_VERTEX;
+    Object.assign(line.uniforms, { uHold: this.hold, uHome: this.home });
+    this.line = new Mesh(new BufferGeometry(), line);
     for (const body of SOLAR) {
       const left = leftAt(body);
       if (!left) continue;
@@ -107,17 +115,33 @@ export class Trace {
     this.told = body.key;
     this.line.geometry.dispose();
     ribbon(this.line.geometry, days, points);
+    const homes = days.map((day) => (near ? [0, 0, 0, day] : [...placeAt(EARTH, timeAt(day)).toArray(), day])), here = new Float32Array((days.length - 1) * 16), there = here.slice();
+    for (let i = 0; i < days.length - 1; i++) [0, 0, 1, 1].forEach((end, k) => { here.set(homes[i + end], (i * 4 + k) * 4); there.set(homes[i + 1 - end], (i * 4 + k) * 4); });
+    this.line.geometry.setAttribute('aHome', new BufferAttribute(here, 4));
+    this.line.geometry.setAttribute('aHomeOther', new BufferAttribute(there, 4));
+    this.hold.value = 0;
     this.stay.value = near ? 260 : points[points.length - 1].length() < 1 ? 160 : 0;
     this.edge.value = left ? daysAt(left) : NEVER;
     const stops = this.stops.geometry, met = times.slice(0, -1).map((time) => wayOf(body).at(time)), warm = accent();
+    this.launched.copy(met[0]);
+    this.launchedFrom.copy(placeAt(EARTH, times[0]));
     stops.dispose();
     stops.setFromPoints(met);
     stops.setAttribute('aSize', new BufferAttribute(new Float32Array(met.length).fill(13), 1));
     stops.setAttribute('aColor', new BufferAttribute(Float32Array.from(met.flatMap(() => warm.toArray())), 3));
   }
 
-  follow(time: number) {
+  /** Where the way begins in the picture. */
+  get start() { return this.home.value.clone().sub(this.launchedFrom).multiplyScalar(this.hold.value).add(this.launched); }
+  follow(time: number, hold = 0) {
     this.day.value = daysAt(time);
+    if (!this.near && (hold || this.hold.value)) {
+      this.hold.value = hold;
+      this.home.value.copy(placeAt(EARTH, time));
+      const places = this.stops.geometry.getAttribute('position');
+      places.setXYZ(0, ...this.start.toArray());
+      places.needsUpdate = true;
+    }
     if (this.near) { this.line.position.copy(placeAt(EARTH, time)); this.line.rotation.y = earthTurn(time); }
   }
   show() {

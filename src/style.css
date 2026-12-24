@@ -466,8 +466,8 @@ body.close.told::before { --words: .8; }
 #route .far { font-size: 12px; line-height: 16px; color: var(--dim); white-space: nowrap; }
 #route .track { position: relative; height: 72px; margin: 0 48px 0 34px; }
 #route .track input { top: 3px; }
-#route .stops { position: absolute; inset: 0 9px; pointer-events: none; }
-#route .stops button { position: absolute; top: 34px; translate: -50% 0; padding: 4px 6px; font-size: 13px; line-height: 17px; white-space: nowrap; color: var(--dim); pointer-events: auto; transition: color .3s; }
+#route .stops { position: absolute; inset: 0 9px; pointer-events: none; container-type: inline-size; }
+#route .stops button { position: absolute; top: 34px; translate: -50% 0; width: max-content; max-width: calc(100cqw / (var(--count) - 1)); padding: 4px 5px; font-size: 13px; line-height: 17px; text-align: center; text-wrap: balance; color: var(--dim); pointer-events: auto; transition: color .3s; }
 #route .stops button::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 6px; background: var(--line-strong); }
 #route .stops small { display: block; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
 #route .stops button:hover { color: #fff; }
@@ -658,7 +658,7 @@ body.close.told::before { --words: .8; }
   #route .date { font-size: 17px; line-height: 22px; }
   #route .track { grid-row: 1; grid-column: 1 / 4; margin: 0 26px; }
   /* Not all of the names fit; the ones around the place on the line do. */
-  #route .stops button { font-size: 12px; padding: 4px 2px; opacity: 0; pointer-events: none; transition: opacity .3s, color .3s; }
+  #route .stops button { max-width: none; white-space: nowrap; font-size: 12px; padding: 4px 2px; opacity: 0; pointer-events: none; transition: opacity .3s, color .3s; }
   #route .stops button.on { opacity: 1; pointer-events: auto; }
   .routing #card { bottom: 164px !important; }
   #parts { bottom: calc(var(--dock) + 78px); gap: 22px; max-width: calc(100vw - 32px); }

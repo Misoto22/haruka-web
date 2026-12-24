@@ -199,6 +199,10 @@ void main() {
   vDay = aDay;
   gl_Position = a; gl_Position.z = 0.;
 }`;
+/** The same line, which as long as it is held hangs on the Earth of today instead of the places where the Earth was: so it takes over from the
+ *  launch, and then unrolls along the Earth's way. `aHome` and `aHomeOther` are places of the Earth and the day. */
+export const HELD_VERTEX = TRACE_VERTEX.replace('uniform float uHeight;', 'attribute vec4 aHome, aHomeOther; uniform vec3 uHome; uniform float uHold, uDay, uHeight; vec3 held(vec3 at, vec4 home) { return home.w < uDay ? at + (uHome - home.xyz) * uHold : at; }')
+  .replace('vec4(position, 1.)', 'vec4(held(position, aHome), 1.)').replace('vec4(aOther, 1.)', 'vec4(held(aOther, aHomeOther), 1.)');
 /** The same line close to a planet, which hides what lies behind it. */
 export const BEND_VERTEX = TRACE_VERTEX.replace('varying float vDay;', 'varying float vDay; varying vec3 vAt;').replace('vDay = aDay;', 'vDay = aDay; vAt = position;');
 export const BEND_FRAGMENT = /* glsl */ `

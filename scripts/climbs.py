@@ -177,7 +177,17 @@ def climb(body: str, lat: float, lon: float, launched: str, known: int, days: fl
     low = orbit.a * (1 - orbit.e)
     pace = math.sqrt(MU * (1 + orbit.e) / low) / low
     print(f"  let go {round(low - R)} km up after {round(burn / 60)} minutes")
-    before = parked(above(lat, lon, at), orbit.low, orbit.pole, low, pace, burn)
+    up = above(lat, lon, at)
+    # Galileo went around almost five times in the Shuttle. One turn tells as much, so the others are left out together with their time.
+    ground = (math.sqrt(MU / (R + CLIMB[1][1]) ** 3) + math.sqrt(MU / low**3)) / 2
+    whole = math.atan2(dot(cross(up, orbit.low), orbit.pole), dot(up, orbit.low)) % math.tau
+    spare = max(0, round((ground * (burn - CLIMB[1][0]) + CLIMB[1][2] / R - whole) / math.tau)) * math.tau / ground
+    if spare:
+        print(f"  {round(spare / 60)} minutes of waiting left out")
+    burn -= spare
+    rows = [[r[0] - spare, *r[1:]] for r in rows]
+    first = rows[0]
+    before = parked(up, orbit.low, orbit.pole, low, pace, burn)
     coast = [[burn + (first[0] - burn) * (i / 90) ** 1.6, *orbit.at((first[0] - burn) * (i / 90) ** 1.6)] for i in range(1, 90)]
     return sparse(before + coast + [r[:4] for r in rows])
 

@@ -6,7 +6,15 @@
 
 [**haruka.pro**](https://haruka.pro) · [中文](https://haruka.pro/zh-hans/) · [繁體](https://haruka.pro/zh-hant/) · [日本語](https://haruka.pro/ja/)
 
-<a href="https://haruka.pro"><img src="docs/pictures/journey.webp" width="960" alt="The camera leaves the Earth, passes the planets, 119,322 stars and the Milky Way, then visits Saturn, the space station, the Orion Nebula and a black hole"></a>
+<a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-0b1220?style=for-the-badge&logo=rust&logoColor=white" alt="Rust"></a>
+<a href="https://webassembly.org"><img src="https://img.shields.io/badge/WebAssembly-0b1220?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly"></a>
+<a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-0b1220?style=for-the-badge&logo=threedotjs&logoColor=white" alt="three.js"></a>
+<a href="https://www.khronos.org/webgl/"><img src="https://img.shields.io/badge/WebGL-0b1220?style=for-the-badge&logo=webgl&logoColor=white" alt="WebGL"></a>
+<a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-0b1220?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript"></a>
+<a href="https://vite.dev"><img src="https://img.shields.io/badge/Vite-0b1220?style=for-the-badge&logo=vite&logoColor=white" alt="Vite"></a>
+<a href="https://workers.cloudflare.com"><img src="https://img.shields.io/badge/Cloudflare%20Workers-0b1220?style=for-the-badge&logo=cloudflareworkers&logoColor=white" alt="Cloudflare Workers"></a>
+
+<a href="https://haruka.pro"><img src="docs/pictures/journey.webp" width="960" alt="The Earth, the space station, the launch of Voyager 1 and its way out of the solar system, Saturn, Scorpius falling apart, the galaxies and a black hole"></a>
 
 </div>
 
@@ -16,7 +24,6 @@
 - **Real:** maps from NASA missions, 119,322 stars at their measured distances, planets and spacecraft where they are today.
 - **83 places:** planets, moons, 18 spacecraft, 24 constellations, nebulae, clusters, galaxies and the black hole in the middle of ours.
 - **Fast:** the first picture needs about 400 KB, and it runs as smoothly as your screen can show.
-- **Made with:** Rust (WebAssembly) for where things are, three.js and GLSL for how they look, TypeScript without a framework.
 - **Try it:** open [haruka.pro](https://haruka.pro), or `pnpm install && pnpm dev`.
 
 ## A look around
@@ -41,6 +48,18 @@
 | turn | drag |
 | go somewhere | click it, or arrow keys for the next one |
 | fill the screen | <kbd>F</kbd> |
+
+## What it is built with
+
+| | |
+|---|---|
+| **Rust → WebAssembly** | positions of planets, moons and spacecraft, and the way the camera flies |
+| **three.js, WebGL 2** | the scene: globes, models, stars and nebulae |
+| **GLSL** | our own shaders for air, city lights, rings, rocket smoke and the light bent by the black hole |
+| **TypeScript** | the page and its controls, strict and without a framework |
+| **Vite** | the build, and a prerendered page for every place in four languages |
+| **Cloudflare Workers** | the site, close to whoever opens it |
+| **Python** | turns the raw maps and catalogues into the files in `public/` |
 
 ## Run it
 

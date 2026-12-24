@@ -59,7 +59,20 @@ function retreat(seen: boolean, near?: { reach: number }, known = false) {
 }
 /** How steeply the camera looks down, and from which side: 0 is the south, so that the way leads to the right. */
 const steepAt = curve([[0, 0.12], [2.2, 0.1], [4.6, 0.03], [8.4, 0.05], [10, 0.22], [11.6, 0.5], [13.2, 0.72], [15, 0.95], [17, 1.05], [LENGTH, 1.05]]);
+/** For whatever leaves the Earth the camera passes over the way before the rocket goes around, and stays on its northern side: from there the
+ *  solar system is looked at too. Seen first from one side and then from the other, the same circle would seem to turn back. */
+const overAt = curve([[0, 0.12], [2.2, 0.1], [4.6, 0.03], [8.4, 0.05], [10, 0.3], [11.6, 0.72], [13.2, 1.18], [15, 1.66], [17, 1.94], [18.5, 2], [LENGTH, 2]]);
 const roundAt = curve([[0, -0.95], [2.4, -0.75], [5, -0.5], [9, -0.35], [13, -0.2], [LENGTH, 0]]);
+
+/** Of all views from this height above the planets the one that is reached with the smallest turn. */
+function nearestTurn(from: Quaternion, high: number) {
+  const view = new Quaternion(), matrix = new Matrix4(), out = new Vector3(), zero = new Vector3(), north = new Vector3(0, 1, 0);
+  const off = (yaw: number) => from.angleTo(view.setFromRotationMatrix(matrix.lookAt(out.set(Math.cos(high) * Math.sin(yaw), Math.sin(high), Math.cos(high) * Math.cos(yaw)), zero, north)));
+  let best = 0, step = Math.PI / 12;
+  for (let i = 1; i < 24; i++) if (off(i * step) < off(best)) best = i * step;
+  while (step > 1e-4) { step /= 2; for (const yaw of [best - step, best + step]) if (off(yaw) < off(best)) best = yaw; }
+  return best;
+}
 
 /** Seconds after which the climb goes over into the true way. */
 const SURE = [260, 440];
@@ -178,8 +191,12 @@ export class Launch {
   end = WIDE;
   /** A narrow picture is taken from further back while there is a rocket to fit in. */
   get away() { const { at, wide, from, length } = this.view, away = at(this.t) * (this.end / wide) ** smooth(from, length, this.t); return away * (layout.phone ? mix(1.6, 1, smooth(Math.log(20), Math.log(9_000), Math.log(away))) : 1); }
+  /** From which side the solar system should be looked at, so that the view hardly turns on the way there. */
+  bearing = 0;
   /** Whether the way goes around the Earth, and the viewer ends up where the launch was seen from. */
   get round() { return !!this.site.near?.round; }
+  /** Whether it goes around the Earth to the end, so that the view stays on the side that it has. */
+  get stays() { return !!this.site.near && !this.site.near.on; }
   get done() { return this.t >= this.length; }
 
   private async fetch() {
@@ -393,15 +410,16 @@ export class Launch {
     const part = mix((rocket?.room.y ?? 40) + 1.5, tall * 0.46, smooth(1.8, 4.4, t)) * M, look = ship.clone().addScaledVector(above, part);
     look.lerp(new Vector3(0, -R, 0), smooth(Math.log(1_800), Math.log(Math.min(60_000, last * 0.8)), Math.log(away)));
     // Turned by hand, until the view goes over into that of the solar system.
-    const { swing } = this, e = clamp(steepAt(t) + swing.pitch, 0.03, 1.45), a = roundAt(t) - swing.yaw, right = new Vector3(Math.cos(side), 0, Math.sin(side)), south = new Vector3();
+    const { swing } = this, e = clamp((this.round ? steepAt : overAt)(t) + swing.pitch, 0.03, this.round ? 1.45 : 2.6), a = roundAt(t) - swing.yaw, right = new Vector3(Math.cos(side), 0, Math.sin(side)), south = new Vector3();
     // Once around the Earth it does not turn with the rocket any more.
     const steady = above.clone().lerp(new Vector3(0, 1, 0), smooth(Math.log(1_500), Math.log(9_000), Math.log(away))).normalize();
     right.addScaledVector(steady, -right.dot(steady)).normalize();
     south.crossVectors(right, steady);
-    const out = right.clone().multiplyScalar(Math.sin(a) * Math.cos(e)).addScaledVector(south, Math.cos(a) * Math.cos(e)).addScaledVector(steady, Math.sin(e));
-    turn.setFromRotationMatrix(new Matrix4().lookAt(out, new Vector3(), steady)).premultiply(home);
+    const flat = right.clone().multiplyScalar(Math.sin(a)).addScaledVector(south, Math.cos(a)), out = flat.clone().multiplyScalar(Math.cos(e)).addScaledVector(steady, Math.sin(e));
+    turn.setFromRotationMatrix(new Matrix4().lookAt(out, new Vector3(), steady.multiplyScalar(Math.cos(e)).addScaledVector(flat, -Math.sin(e)))).premultiply(home);
     // Around the Earth the view stays where the flight can be seen, and only becomes level.
-    if (this.round) toward.set(0, 0, 1).applyQuaternion(turn);
+    if (this.stays) toward.set(0, 0, 1).applyQuaternion(turn);
+    else this.bearing = nearestTurn(turn, Math.asin(clamp(toward.y, -1, 1)));
     const end = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(toward, new Vector3(), up));
     turn.slerp(end, smooth(Math.log(Math.min(14_000, last * 0.35)), Math.log(last * 0.6), Math.log(away)));
     end.slerp(turn, share);

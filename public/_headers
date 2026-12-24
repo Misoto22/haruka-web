@@ -1,0 +1,23 @@
+# Names in assets/ carry a hash of what is inside. Everything else has a fixed name and is
+# checked again each day; the page itself and sw.js keep Cloudflare's default, a check every time.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/maps/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/deep/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/crafts/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/launch/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/cards/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/stars*
+  Cache-Control: public, max-age=86400, must-revalidate
+/music/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/*.txt
+  Content-Type: text/plain; charset=utf-8

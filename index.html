@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Haruka</title>
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/png" href="%BASE_URL%icon-32.png" />
+    <link rel="preload" href="%BASE_URL%stars-near.bin" as="fetch" crossorigin />
+    <link rel="preload" href="%BASE_URL%stars.json" as="fetch" crossorigin />
+    <link rel="preload" href="%BASE_URL%maps/earth-small.webp" as="fetch" crossorigin />
+  </head>
+  <body data-mode="roam">
+    <canvas id="sky" tabindex="0" data-t-label="sky"></canvas>
+    <i id="wait" aria-hidden="true"></i>
+    <div id="labels"></div>
+    <button id="menu" aria-controls="side"></button>
+    <a id="brand" href="%BASE_URL%">Haruka</a>
+    <button id="full" hidden></button>
+    <button id="leave" data-icon="back"><span></span></button>
+    <aside id="side" data-t-label="menu">
+      <div class="bar"><div class="tabs" role="tablist"><i class="drop"></i>
+        <button role="tab" id="tab-go" aria-controls="page-go" data-icon="globe"><span data-t="explore"></span></button>
+        <button role="tab" id="tab-show" aria-controls="page-show" data-icon="sheets"><span data-t="layers"></span></button>
+        <button role="tab" id="tab-hear" aria-controls="page-hear" data-icon="bars"><span data-t="music"></span></button>
+        <button role="tab" id="tab-more" aria-controls="page-more" data-icon="knobs"><span data-t="more"></span></button>
+      </div></div>
+      <div class="pane"><button class="grip" data-t-label="close"></button><div class="leaves">
+      <section id="page-go" role="tabpanel" aria-labelledby="tab-go">
+        <label class="search" data-icon="lens"><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-t-hint="find" data-t-label="find" /><button data-t-label="clear" data-icon="cross"></button></label>
+        <div class="scroll"><div id="index"></div><p id="none" hidden data-t="none"></p></div>
+      </section>
+      <section id="page-show" role="tabpanel" aria-labelledby="tab-show">
+        <div id="layers" class="scroll">
+          <button role="switch" data-layer="crafts"><span data-t="crafts"></span><small data-t="craftsNote"></small><i></i></button>
+          <button role="switch" data-layer="orbits"><span data-t="orbits"></span><small data-t="orbitsNote"></small><i></i></button>
+          <button role="switch" data-layer="wind"><span data-t="wind"></span><small data-t="windNote"></small><i></i></button>
+          <button role="switch" data-layer="stars"><span data-t="stars"></span><small data-t="starsNote"></small><i></i></button>
+          <button class="look" data-t="lookUp"></button>
+        </div>
+      </section>
+      <section id="page-hear" role="tabpanel" aria-labelledby="tab-hear">
+        <div id="tune" class="scroll">
+          <div class="now"><div class="heading"><i class="cover"></i><div><p class="title"></p><p class="by"></p></div></div>
+          <div class="along"><input type="range" min="0" max="1" step="0.001" data-t-label="timeline" /><span class="at"></span><span class="whole"></span></div>
+          <div class="player"><button class="before" data-t-label="previous" data-icon="previous"></button><button class="play"></button><button class="after" data-t-label="next" data-icon="next"></button></div>
+          <div class="volume"><i data-icon="soft"></i><input type="range" min="0" max="1" step="0.01" data-t-label="volume" /><i data-icon="loud"></i></div></div>
+          <div class="albums"></div>
+        </div>
+      </section>
+      <section id="page-more" role="tabpanel" aria-labelledby="tab-more">
+        <div class="scroll">
+          <div id="tongue"><h3><span data-t="language"></span></h3><div></div></div>
+          <div id="apps"><h3><span data-t="apps"></span></h3><div></div></div>
+          <div class="pages"><h3><span data-t="read"></span></h3><p data-t="pitch"></p><div><button id="words" data-icon="words"><span data-t="glossary"></span></button><button id="about" data-icon="heart"><span data-t="credits"></span></button></div></div>
+          <div id="keep" hidden><h3><span data-t="offline"></span></h3><p data-t="offlineNote"></p><button class="all"></button><button class="install" hidden></button></div>
+        </div>
+      </section>
+      </div></div>
+    </aside>
+    <div id="parts" role="group" data-t-label="list">
+      <button data-part="planets" data-t="planets"></button><button data-part="crafts" data-t="crafts"></button><button data-part="stars" data-t="suns"></button><button data-part="deep" data-t="deepSky"></button><button data-part="galaxies" data-t="galaxies"></button>
+    </div>
+    <nav id="list" data-t-label="list"></nav>
+    <section id="card" aria-live="polite">
+      <i class="sheet"></i>
+      <p class="eyebrow"></p>
+      <h1></h1>
+      <p class="about"></p>
+      <dl></dl>
+      <p class="source"></p>
+      <div class="seen"></div>
+      <button class="heard" hidden><i></i><span><b></b><small></small></span></button>
+      <div class="around"></div>
+      <p class="actions"></p>
+      <button class="fold"></button>
+    </section>
+    <div id="route" role="group" data-t-label="retrace">
+      <button class="play"></button>
+      <div class="when"><b class="date"></b><span class="far"></span></div>
+      <div class="track"><input type="range" min="0" step="0.002" data-t-label="timeline" /><div class="stops"></div></div>
+      <button class="leave"></button>
+    </div>
+    <div id="ruler" role="slider" tabindex="0" data-t-label="ruler" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <footer>
+      <p id="where"></p>
+      <button id="tour"></button>
+      <div class="aside"><p id="hint" data-t="hint" data-t-touch="hintTouch"></p><button id="get" data-icon="save"><span data-t="getApp"></span></button></div>
+    </footer>
+    <dialog id="credits" class="folio" aria-labelledby="credits-title">
+      <header><h2 id="credits-title" data-t="credits"></h2><button class="close" data-t="close"></button></header>
+      <div class="works"></div>
+    </dialog>
+    <dialog id="glossary" class="folio" aria-labelledby="glossary-title">
+      <header><h2 id="glossary-title" data-t="glossary"></h2><button class="close" data-t="close"></button></header>
+      <dl></dl>
+    </dialog>
+    <div id="term" popover></div>
+    <div id="fail" hidden><h2></h2><p></p><button></button></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

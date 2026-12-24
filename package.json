@@ -1,0 +1,28 @@
+{
+  "name": "haruka",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "simple-icons": "^16.41.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "core": "cargo build --release --quiet --manifest-path core/Cargo.toml --target wasm32-unknown-unknown && cp core/target/wasm32-unknown-unknown/release/lightyears_core.wasm src/core.wasm",
+    "dev": "pnpm core && vite",
+    "build": "pnpm core && tsc --noEmit && vite build",
+    "site": "pnpm build && pnpm dlx wrangler deploy && node scripts/indexnow.mjs",
+    "cards": "node scripts/cards.mjs",
+    "visits": "node scripts/visits.mjs",
+    "film": "node scripts/film.mjs",
+    "data": "uv run scripts/prepare.py",
+    "places": "pnpm core && node scripts/places.mjs",
+    "test": "cargo test --release --manifest-path core/Cargo.toml"
+  }
+}

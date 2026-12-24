@@ -1,0 +1,13 @@
+{
+  // The website at Cloudflare: files, and one small program that adds up visits. `pnpm site` builds and uploads it.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "lightyears",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // The build takes its own address from here.
+  "routes": [{ "pattern": "haruka.pro", "custom_domain": true }],
+  "assets": { "directory": "dist", "html_handling": "auto-trailing-slash", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/visit"] },
+  // Sums of visits (`server/visits.sql`); `pnpm visits` shows them.
+  "d1_databases": [{ "binding": "VISITS", "database_name": "haruka-visits", "database_id": "62832a1c-adb3-4feb-91e3-b67c1464770a" }]
+}

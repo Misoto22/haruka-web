@@ -1,0 +1,21 @@
+[package]
+name = "lightyears-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "What the website, the Mac screen saver and the Apple TV app have in common: places, stars and the way of the camera."
+
+[lib]
+name = "lightyears_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[build-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

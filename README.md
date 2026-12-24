@@ -71,5 +71,5 @@ pnpm places   # compares the planets with JPL Horizons
 
 The code is under the [GNU AGPL, version 3](LICENSE): use, change and share it, and whoever puts a changed version online shares its source too.
 
-Maps, pictures, models, music and star data are not ours to license. Each keeps the terms of [its source](docs/data.md); star distances come
-from ESA's Gaia, whose data are not for commercial use without permission. NASA, ESA and the others do not endorse this project.
+Maps, pictures, models, music and star data are not ours to license. Each keeps the terms of [its source](docs/data.md); the stars rest on
+ESA's Gaia and Hipparcos, whose data are not for commercial use without permission. NASA, ESA and the others do not endorse this project.

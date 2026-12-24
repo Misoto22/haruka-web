@@ -9,6 +9,7 @@ export const LICENCES = {
   bySa: ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
   by3: ['CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/'],
   by25: ['CC BY 2.5', 'https://creativecommons.org/licenses/by/2.5/'],
+  byNc: ['CC BY-NC 3.0 IGO', 'https://creativecommons.org/licenses/by-nc/3.0/igo/'],
   cc0: ['CC0 1.0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
   mit: ['MIT', 'https://opensource.org/license/mit'],
 } satisfies Record<string, [string, string]>;
@@ -20,7 +21,7 @@ export type Licence = keyof typeof LICENCES | Term;
 
 /** Who made the map of each body, where it is, what it is called there, how it may be used and what was changed here. */
 export const IMAGES: Record<string, [who: string, url: string, title: string, licence: Licence, changes?: Change[]]> = {
-  mercury: ['NASA/JHU APL/Arizona State University/Carnegie Science', `${PHOTOJOURNAL}enhanced-color-mercury-map`, 'Enhanced Color Mercury Map; at the poles MESSENGER Global Mosaic (USGS)', 'nasa', ['corrected', 'filled']],
+  mercury: ['NASA/JHU APL/Arizona State University/Carnegie Science', `${USGS}mercury_messenger_mdis_basemap_md3_color_global_mosaic_665m`, 'Mercury MESSENGER MDIS Basemap MD3 Color Global Mosaic 665m; relief and poles from the Global Basemap BDR 166m', 'open', ['corrected', 'filled']],
   venus: ['NASA/JPL-Caltech/USGS', `${USGS}venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m`, 'Venus Magellan Global C3-MDIR Synthetic Color Mosaic 4641m', 'open'],
   earth: ['NASA Earth Observatory', 'https://visibleearth.nasa.gov/collection/1484/blue-marble', 'Blue Marble Next Generation', 'nasa'],
   moon: ['NASA’s Scientific Visualization Studio', 'https://svs.gsfc.nasa.gov/4720', 'CGI Moon Kit', 'nasa'],
@@ -29,7 +30,7 @@ export const IMAGES: Record<string, [who: string, url: string, title: string, li
   saturn: [OPAL, `${MAST}opal-saturn-cycle-25`, 'OPAL - Saturn Cycle 25', 'opal', ['corrected', 'filled']],
   uranus: [OPAL, `${MAST}opal-uranus-cycle-31`, 'OPAL - Uranus Cycle 31', 'opal', ['corrected', 'contrast', 'filled']],
   neptune: [OPAL, `${MAST}opal-neptune-cycle-28`, 'OPAL - Neptune Cycle 28', 'opal', ['corrected', 'contrast', 'filled']],
-  pluto: ['NASA/JHUAPL/SwRI', 'https://photojournal.jpl.nasa.gov/catalog/PIA19956', 'Pluto in Extended Color', 'nasa', ['filled']],
+  pluto: ['NASA/JHUAPL/SwRI/LPI', `${USGS}pluto_new_horizons_lorri_mvic_global_mosaic_300m`, 'Pluto New Horizons LORRI - MVIC Global Mosaic 300m', 'open', ['tinted', 'filled']],
   io: ['NASA/JPL/USGS', `${USGS}io_galileo_ssi_voyager_color_merged_global_mosaic_1km`, 'Io Galileo SSI / Voyager Color Merged Global Mosaic 1km', 'open', ['corrected']],
   europa: ['NASA/JPL/USGS', `${USGS}Europa/Voyager-Galileo/Europa_Voyager_GalileoSSI_global_mosaic_500m`, 'Europa Voyager - Galileo SSI Global Mosaic 500m', 'open', ['tinted', 'filled']],
   ganymede: ['NASA/JPL/USGS', `${USGS}ganymede_voyager_galileo_ssi_color_global_mosaic_1_4km`, 'Ganymede Voyager - Galileo SSI Color Global Mosaic 1.4km', 'open', ['corrected', 'contrast', 'filled']],
@@ -48,11 +49,11 @@ type Thing = keyof Words['works']['things'];
 export type Source = [Thing, string, string, string, Licence, Change[]?];
 export const SKY: Source[] = [
   ['lamps', 'Black Marble 2016 (VIIRS)', 'NASA Earth Observatory / GIBS', 'https://nasa-gibs.github.io/gibs-api-docs/', 'nasa', ['lamps']],
-  ['band', 'Deep Star Maps 2020', 'NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC', 'https://svs.gsfc.nasa.gov/4851', 'nasa', ['calmed']],
+  ['band', 'The Milky Way panorama', 'ESO/S. Brunier', 'https://www.eso.org/public/images/eso0932a/', 'by', ['calmed']],
 ];
 export const DATA: Source[] = [
   ['stars', 'HYG Database v4.2', 'David Nash', 'https://www.astronexus.com/projects/hyg', 'bySa', ['converted']],
-  ['stars', 'Gaia, in the star catalogue of Stellarium', 'ESA/Gaia/DPAC; Stellarium developers', 'https://github.com/Stellarium/stellarium/tree/master/stars/hip_gaia3', 'facts'],
+  ['stars', 'Gaia, in the star catalogue of Stellarium', 'ESA/Gaia/DPAC; Stellarium developers', 'https://github.com/Stellarium/stellarium/tree/master/stars/hip_gaia3', 'byNc'],
   ['clusters', 'Galactic Globular Cluster Database', 'H. Baumgardt et al.', 'https://people.smp.uq.edu.au/HolgerBaumgardt/globular/', 'facts'],
   ['galaxies', 'Updated Nearby Galaxy Catalog', 'I. D. Karachentsev, D. I. Makarov and E. I. Kaisina', 'https://arxiv.org/abs/1303.5328', 'facts'],
   ['orbits', 'Approximate Positions of the Planets', JPL, `${SSD}planets/approx_pos.html`, 'facts'],

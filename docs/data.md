@@ -15,7 +15,7 @@
   exaggerated, and light always comes from above the viewer. Only the Earth is lit from the side, so
   that the lamps of its cities show. Its polar lights are drawn: they lie around the magnetic poles and at
   their real height, but do not follow the weather of the day.
-- **Milky Way**: from the solar system it is NASA's map of the real sky, brightened, in its real direction.
+- **Milky Way**: from the solar system it is a photograph of the real sky, brightened, in its real direction.
   In the view of the whole solar system the planets are drawn far larger than life,
   or they would be invisible.
 - **Moons**: real sizes and distances around their planet, and orbits fitted to JPL
@@ -73,10 +73,10 @@ uv run scripts/prepare.py <planet maps folder> <blue marble jpg> <blue marble la
   [GIBS](https://nasa-gibs.github.io/gibs-api-docs/), the sea that of topography and bathymetry, August 2004. No clouds.
 - `maps/earth-night.webp`: NASA Earth Observatory, Black Marble 2016 (VIIRS), through
   [GIBS](https://nasa-gibs.github.io/gibs-api-docs/). Only the lamps are kept.
-- `maps/milky-way.webp`: [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), NASA/Goddard Space
-  Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC. The sky away from the band is
-  darkened and faint parts are smoothed. Both are made by
-  `uv run scripts/heavens.py <milkyway_2020_4k.exr>`.
+- `maps/milky-way.webp`: [the Milky Way panorama](https://www.eso.org/public/images/eso0932a/), ESO/S. Brunier,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Turned from galactic to equatorial coordinates; single stars
+  and planets are taken out and the sky away from the band is darkened. Both are made by
+  `uv run scripts/heavens.py <eso0932a.jpg>`.
 - `music/`: *Aurora*, *Shadows and Dust* and *The Spaces Between* by
   [Scott Buckley](https://www.scottbuckley.com.au/library/), released under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Loudness evened, compressed to AAC at 96 kbit/s:
@@ -92,7 +92,7 @@ uv run scripts/prepare.py <planet maps folder> <blue marble jpg> <blue marble la
 
 | Original | Source | Credit | Changed here |
 |---|---|---|---|
-| `mercury.jpg` | [MESSENGER enhanced colour, PIA17386, 4096 px](https://science.nasa.gov/photojournal/enhanced-color-mercury-map) | NASA/JHU APL/Arizona State University/Carnegie Science | Brightness only, tinted grey. The poles come from the [MESSENGER Global Mosaic](https://planetarymaps.usgs.gov/cgi-bin/mapserv?map=/maps/mercury/mercury_simp_cyl.map&SERVICE=WMS&REQUEST=GetCapabilities) of the USGS (`mercury-grey.png`, 4096 px) |
+| `mercury.png` | [MESSENGER MD3 colour mosaic](https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_md3_color_global_mosaic_665m), layer `MESSENGER_Color` of the [USGS map server](https://planetarymaps.usgs.gov/cgi-bin/mapserv?map=/maps/mercury/mercury_simp_cyl.map&SERVICE=WMS&REQUEST=GetCapabilities), 4096 px, 0° to 360° | NASA/JHU APL/Arizona State University/Carnegie Science | Brightness only, tinted grey. Relief, poles and gaps come from the [basemap BDR](https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_basemap_bdr_166m), layer `MESSENGER` (`mercury-grey.png`, same size) |
 | `venus.tif` | [Magellan C3-MDIR synthetic colour, 8192 px](https://astrogeology.usgs.gov/search/map/venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m) | NASA/JPL-Caltech/USGS | |
 | `moon.tif` | [LRO colour map, `lroc_color_poles_4k.tif`](https://svs.gsfc.nasa.gov/4720) | NASA's Scientific Visualization Studio | |
 | `io.tif` | [Galileo and Voyager colour mosaic](https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km) | NASA/JPL/USGS | Less green |
@@ -108,7 +108,7 @@ uv run scripts/prepare.py <planet maps folder> <blue marble jpg> <blue marble la
 | `saturn.tif` | [Hubble OPAL 2018a, F395N-F502N-F631N](https://archive.stsci.edu/hlsp/opal/opal-saturn-cycle-25) | OPAL, see below | Colour corrected. The south was out of view and repeats the north |
 | `uranus.tif` | [Hubble OPAL 2023a, F467M-F547M-F657N](https://archive.stsci.edu/hlsp/opal/opal-uranus-cycle-31) | OPAL, see below | Coloured, belts made stronger; unseen south filled |
 | `neptune.tif` | [Hubble OPAL 2021a, F467M-F547M-F657N](https://archive.stsci.edu/hlsp/opal/opal-neptune-cycle-28) | OPAL, see below | Coloured, belts made stronger; unseen north filled |
-| `pluto.jpg` | [New Horizons, PIA19956](https://photojournal.jpl.nasa.gov/catalog/PIA19956) | NASA/JHUAPL/SwRI | Enhanced colour kept; the side not seen is filled with nearby colours and drawn craters. Shown north up, best side first |
+| `pluto.png` | [New Horizons mosaic, grey](https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m), layer `NEWHORIZONS_PLUTO_MOSAIC` of the [USGS map server](https://planetarymaps.usgs.gov/cgi-bin/mapserv?map=/maps/pluto/pluto_simp_cyl.map&SERVICE=WMS&REQUEST=GetCapabilities), 4096 px, 0° to 360° | NASA/JHUAPL/SwRI/LPI | Coloured close to what the eye would see; the south, which lay in the dark, filled with ground from elsewhere on Pluto |
 
 OPAL asks for this acknowledgement:
 
@@ -211,6 +211,17 @@ Triangulum Galaxy: [Breuval et al. 2023](https://arxiv.org/abs/2304.00037); M101
 [Updated Nearby Galaxy Catalog](https://arxiv.org/abs/1303.5328), table `J/AJ/145/101/catalog`
 at VizieR with the columns Name, RAJ2000, DEJ2000, BMag, TT and Dist, saved as
 tab-separated values and turned by `python3 scripts/galaxies.py <catalogue tsv>`.
+
+### Selling something made with this
+
+As the sources state it, looked up in December 2026; this is not legal advice. The stars are the one part that may not be sold as
+it is: ESA puts both [Gaia](https://www.cosmos.esa.int/web/gaia-users/license) and
+[Hipparcos](https://www.cosmos.esa.int/web/hipparcos/catalogues), on which HYG rests, under CC BY-NC 3.0 IGO and asks for a request to
+`data.licences@esa.int` [before any commercial use](https://www.cosmos.esa.int/web/esdc/terms-and-conditions).
+Two teams offer the pictures on their own pages for non-commercial use only
+([MESSENGER](https://messenger.jhuapl.edu/), [New Horizons](https://pluto.jhuapl.edu/Galleries/Usage-Policy.php)), so Mercury and Pluto
+come from the mosaics that the USGS publishes without access constraints, asking only that the authors are named.
+The rest is public domain, under NASA's guidelines or under Creative Commons licences that allow sale with credit.
 
 NASA material may be used freely with credit, but never to suggest that NASA
 endorses a product ([guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)).

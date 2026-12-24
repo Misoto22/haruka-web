@@ -129,13 +129,22 @@ def vesta(m):
     return fill(m, ~polar(blur(m, 8).max(-1) < 0.09), borrowed(m, 200, 32, 1.5)) * rgb("fff4e6") * 1.7
 
 
-def mercury(m, poles):
-    # The enhanced colours are statistics; green alone holds the brightness. They stop short of the poles,
-    # which come from the grey mosaic; that one begins half a turn away.
-    poles = np.roll(poles, poles.shape[1] // 2, axis=1)[..., :1]
-    relief = np.clip(poles / blur(poles, m.shape[1] // 40), 0.25, 1.9)
-    grey = np.repeat(fill(m, m.max(-1) > 0.06, relief)[..., 1:2], 3, axis=2)
-    return tinted(grey, "8f857b", 0.9)
+def mercury(m, grey):
+    # Its middle colour holds the brightness, taken under a high sun. The ground's relief comes from the grey mosaic,
+    # taken under a low one, and so do the poles and the few gaps, which are white with a black rim. Bright craters are
+    # white too, but smaller.
+    grey = grey[..., :1]
+    relief = np.clip(grey / np.maximum(blur(grey, m.shape[1] // 40), 1e-3), 0.25, 1.9)
+    white = Image.fromarray(((m.min(-1) > 0.97) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(27))
+    dark = Image.fromarray(((m.max(-1) < 0.06) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))
+    seen = ((np.asarray(white) == 0) & (np.asarray(dark) == 0))[..., None]
+    # Small gaps get the grey ground in the brightness around them, the poles an even tone with its relief.
+    near = blur(seen.astype(float), 40)
+    patch = grey * blur(m[..., 1:2] * seen, 40) / np.maximum(blur(grey * seen, 40), 1e-3)
+    m = np.where(seen, m[..., 1:2], patch)
+    whole = np.repeat(fill(m, (near > 0.3)[..., 0], relief), 3, axis=2)
+    fine = np.clip(grey / np.maximum(blur(grey, m.shape[1] // 200), 1e-3), 0.4, 1.7)
+    return tinted(whole * fine**0.42, "8f857b", 1.08)
 
 
 def mars(m):
@@ -165,11 +174,14 @@ def bands(m, deep, pale, belts, clouds):
 
 
 def pluto(m):
-    # New Horizons saw one side well. The other gets the colours nearby and drawn craters.
-    seen = m.max(-1) > 0.03
-    known = np.clip(blur(seen[..., None].astype(float), 20) * 2 - 1, 0, 1)
-    relief = luma(drawn("ffffff", 700, 4, m.shape[1] // 2, 0.018)).repeat(2, 0).repeat(2, 1)[: m.shape[0], : m.shape[1]]
-    return fill(m, seen) * (known + (1 - known) * (0.6 + 0.4 * blur(relief, 1)))
+    # What lay in the dark is white in the mosaic. The colours are those the eye would see: tar red-brown, ice like cream.
+    south = (m.min(-1) > 0.97) & (np.arange(m.shape[0]) > m.shape[0] * 0.63)[:, None]
+    south = np.asarray(Image.fromarray((south * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0
+    light = luma(fill(m * ~south[..., None], ~south, borrowed(m, 95, 36, 0.5)))
+    light = light * np.clip(light / np.maximum(blur(light, m.shape[1] // 170), 1e-3), 0.6, 1.5) ** 0.35
+    steps = np.array([0.03, 0.24, 0.47, 0.76])
+    shades = np.array([rgb(c) for c in ("24120d", "694838", "ae9680", "f3e6d2")])
+    return np.stack([np.interp(light[..., 0], steps, shades[:, i]) for i in range(3)], axis=-1)
 
 
 def between(m, deep, pale, low, high, power=1.0):
@@ -214,7 +226,7 @@ def three_filters(m):
 
 
 MAPS = {
-    "mercury.jpg": mercury,
+    "mercury.png": mercury,
     "venus.tif": lambda m: m,
     "moon.tif": lambda m: m,
     "mars.tif": mars,
@@ -222,7 +234,7 @@ MAPS = {
     "saturn.tif": saturn,
     "uranus.tif": lambda m: bands(m, "5fa3b4", "e4fbfb", 0.26, 0.030),
     "neptune.tif": lambda m: bands(m, "1f48a8", "b4d6ff", 0.20, 0.045),
-    "pluto.jpg": pluto,
+    "pluto.png": pluto,
     "io.tif": io,
     "europa.tif": europa,
     "ganymede.tif": ganymede,
@@ -433,7 +445,7 @@ def main() -> None:
     Image.fromarray((np.clip(whole, 0, 1) * 255).round().astype(np.uint8)).save(OUT / "maps/earth-large.webp", quality=84, method=6)
     save(np.asarray(Image.fromarray((np.clip(whole, 0, 1) * 255).round().astype(np.uint8)).resize((4096, 2048), Image.LANCZOS), dtype=np.float32) / 255, "earth")
     for name, treat in MAPS.items():
-        others = [load(planets / "mercury-grey.png")] if name == "mercury.jpg" else []
+        others = [load(planets / "mercury-grey.png")] if name == "mercury.png" else []
         save(treat(load(planets / name, 2048 if name == "ceres.jpg" else 4096), *others), Path(name).stem)
     ball(np.clip(sun(), 0, 1), "sun", glows=True)
 

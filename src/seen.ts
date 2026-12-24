@@ -12,7 +12,7 @@ export type How = 'light' | 'radar' | 'heat';
 const galileo = { by: 'galileo', tool: 'SSI', from: '1996', to: '2001' }, voyager1 = { by: 'voyager1', tool: 'ISS' }, voyager2 = { by: 'voyager2', tool: 'ISS' };
 const hubble = { by: 'hubble', tool: 'WFC3' }, dawn = { by: 'dawn', tool: 'FC' }, cassini = { by: 'cassini', tool: 'ISS' };
 export const SEEN: Record<string, { how?: How; shots: Shot[] }> = {
-  mercury: { shots: [{ by: 'messenger', tool: 'MDIS', from: '2011-03-18', to: '2012-03-17' }] },
+  mercury: { shots: [{ by: 'messenger', tool: 'MDIS', from: '2011-03-18', to: '2015-04-30' }] },
   venus: { how: 'radar', shots: [{ by: 'magellan', tool: 'SAR', from: '1990-09', to: '1992-09' }] },
   earth: { shots: [{ by: 'Terra', tool: 'MODIS', from: '2004-08' }, { by: 'Suomi NPP', tool: 'VIIRS', from: '2016' }] },
   moon: { shots: [{ by: 'lro', tool: 'LROC', from: '2010-01-21', to: '2013-05-01' }] },

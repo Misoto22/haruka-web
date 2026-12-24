@@ -1,12 +1,13 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy>=2,<3", "pillow>=11,<13", "OpenEXR>=3.3"]
+# dependencies = ["numpy>=2,<3", "pillow>=11,<13"]
 # ///
 """The lights of the cities at night and the Milky Way as seen from here.
 
-    uv run scripts/heavens.py <milkyway_2020_4k.exr>
+    uv run scripts/heavens.py <eso0932a.jpg>
 
-The first comes from NASA's Black Marble (GIBS), the second is a file of NASA's Deep Star Maps 2020.
+The first comes from NASA's Black Marble (GIBS), the second is ESO's panorama of the
+whole sky, photographed by Serge Brunier (eso0932a).
 """
 
 import io
@@ -16,7 +17,6 @@ from pathlib import Path
 from urllib.request import urlopen
 
 import numpy as np
-import OpenEXR
 from PIL import Image, ImageFilter
 
 MAPS = Path(__file__).parents[1] / "public/maps"
@@ -40,17 +40,41 @@ def lights():
     Image.fromarray((lamp * 255).astype(np.uint8)).resize((4096, 2048), Image.BOX).convert("RGB").save(MAPS / "earth-night.webp", quality=78, method=6)
 
 
+# From the equator of J2000 to the plane of the Galaxy, as the Hipparcos catalogue defines it.
+GALAXY = np.array([[-0.0548755604, -0.8734370902, -0.4838350155],
+                   [0.4941094279, -0.4448296300, 0.7469822445],
+                   [-0.8676661490, -0.1980763734, 0.4559837762]])
+
+
+def turned(m, width):
+    """The panorama, whose middle row is the Galaxy's plane, on a map of right ascension (0h in the middle, growing to the left)."""
+    turn = np.pi - (np.arange(width) + 0.5) / width * 2 * np.pi
+    up = (np.pi / 2 - (np.arange(width // 2) + 0.5) / width * 2 * np.pi)[:, None]
+    way = np.stack([np.cos(up) * np.cos(turn), np.cos(up) * np.sin(turn), np.sin(up) * np.ones_like(turn)])
+    x, y, z = np.tensordot(GALAXY, way, 1)
+    rows, columns = m.shape[:2]
+    down = np.clip((0.5 - np.arcsin(np.clip(z, -1, 1)) / np.pi) * rows - 0.5, 0, rows - 1.001)
+    across = (0.5 - np.arctan2(y, x) / (2 * np.pi)) * columns - 0.5
+    i, j = down.astype(int), np.floor(across).astype(int)
+    u, v = (down - i)[..., None], (across - j)[..., None]
+    at = lambda a, b: m[i + a, (j + b) % columns]
+    return (at(0, 0) * (1 - v) + at(0, 1) * v) * (1 - u) + (at(1, 0) * (1 - v) + at(1, 1) * v) * u, np.degrees(np.arcsin(np.clip(z, -1, 1)))
+
+
 def milky_way(path):
-    with OpenEXR.File(path) as file:
-        m = np.asarray(file.channels()["RGB"].pixels, dtype=np.float32)
-    # The sky away from the band is left black. It was put together from counted stars, so what is faint
-    # is grainy: the fainter, the softer it is made.
-    dark, bright = np.percentile(m, 55), np.percentile(m, 99.95)
-    m = np.clip((m - dark * 0.8) / (bright - dark), 0, 1) ** (1 / 2.2)
-    sharp = Image.fromarray((m * 255 + 0.5).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)).resize((3072, 1536), Image.LANCZOS)
-    soft = sharp.filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.GaussianBlur(12))
-    keep = soft.convert("L").point(lambda v: min(255, max(0, (v - 62) * 4)))
-    Image.composite(sharp, soft, keep).save(MAPS / "milky-way.webp", quality=82, method=6)
+    photo = Image.open(path).convert("RGB")
+    # The stars are drawn by the page: what stands out of its surroundings as a dot goes.
+    calm = np.asarray(photo.filter(ImageFilter.MedianFilter(9)), dtype=np.float32)
+    wide = np.asarray(photo.filter(ImageFilter.MedianFilter(5)), dtype=np.float32)
+    m = np.minimum(wide, calm * 1.12 + 2) / 255
+    m, height = turned(m, 3072)
+    # The planets of those months, and other galaxies, which are drawn as well, lie away from the band; the Magellanic Clouds stay.
+    broad = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).resize((768, 384), Image.BOX).filter(ImageFilter.MedianFilter(11)).resize((3072, 1536), Image.BICUBIC), dtype=np.float32) / 255
+    near = np.clip((13 - np.abs(height)) / 5, 0, 1)[..., None]
+    m = m * near + np.minimum(m, broad * 1.05) * (1 - near)
+    dark, bright = np.percentile(m, 60), np.percentile(m, 99.9)
+    m = np.clip((m - dark * 1.15) / (bright - dark), 0, 1) ** 1.05
+    Image.fromarray((m * 255 + 0.5).astype(np.uint8)).save(MAPS / "milky-way.webp", quality=84, method=6)
 
 
 if __name__ == "__main__":

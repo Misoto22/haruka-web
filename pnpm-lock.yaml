@@ -192,6 +192,12 @@ importers:
       '@types/three':
         specifier: ^0.188.0
         version: 0.188.0
+      binaryen:
+        specifier: ^134.0.0
+        version: 134.0.0
+      postcss:
+        specifier: ^8.5.35
+        version: 8.5.35
       simple-icons:
         specifier: ^16.41.0
         version: 16.41.0
@@ -451,6 +457,10 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
+
+  binaryen@134.0.0:
+    resolution: {integrity: sha512-iKmXcktGAG8SaA5fO89u/d+c4CI5cFttwa1jy092kLMaRsleMssPWa5cTDlc39iNVd5gzA+nv+ssqzR1eVUeJQ==}
+    hasBin: true
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -775,6 +785,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
+
+  binaryen@134.0.0: {}
 
   detect-libc@2.1.2: {}
 

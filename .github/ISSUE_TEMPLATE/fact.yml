@@ -1,0 +1,21 @@
+name: A fact is wrong
+description: A number, date, place, picture or translation that is not right
+body:
+  - type: input
+    id: address
+    attributes:
+      label: Address of the page
+      placeholder: https://haruka.pro/ja/mars/
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and what would be right?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: A page or paper that says so, if you know one.

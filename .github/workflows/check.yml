@@ -1,0 +1,37 @@
+name: Check
+
+# Builds the website from a fresh copy and tests the Rust core. Nothing is put online from here.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      # The program that makes the JavaScript beside the graphics card; compiling it takes minutes.
+      - uses: actions/cache@v5
+        with:
+          path: card/target/tools
+          key: card-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('card/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm shaders --check
+      - run: pnpm build
+      - run: pnpm test

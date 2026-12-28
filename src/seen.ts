@@ -23,6 +23,7 @@ export const SEEN: Record<string, { how?: How; shots: Shot[] }> = {
   ganymede: { shots: [{ ...voyager1, from: '1979-03-06' }, { ...voyager2, from: '1979-07-09' }, galileo] },
   callisto: { shots: [{ ...voyager1, from: '1979-03-06' }, { ...voyager2, from: '1979-07-08' }, galileo] },
   saturn: { shots: [{ ...hubble, from: '2018-06-06' }] },
+  enceladus: { shots: [{ ...cassini, from: '2005', to: '2014' }] },
   titan: { how: 'heat', shots: [{ ...cassini, from: '2004-07', to: '2017-09' }] },
   uranus: { shots: [{ ...hubble, from: '2023-09-17' }] },
   neptune: { shots: [{ ...hubble, from: '2021-09-06' }] },

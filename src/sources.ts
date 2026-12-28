@@ -35,10 +35,12 @@ export const IMAGES: Record<string, [who: string, url: string, title: string, li
   europa: ['NASA/JPL/USGS', `${USGS}Europa/Voyager-Galileo/Europa_Voyager_GalileoSSI_global_mosaic_500m`, 'Europa Voyager - Galileo SSI Global Mosaic 500m', 'open', ['tinted', 'filled']],
   ganymede: ['NASA/JPL/USGS', `${USGS}ganymede_voyager_galileo_ssi_color_global_mosaic_1_4km`, 'Ganymede Voyager - Galileo SSI Color Global Mosaic 1.4km', 'open', ['corrected', 'contrast', 'filled']],
   callisto: ['NASA/JPL/USGS', `${USGS}callisto_galileo_voyager_global_mosaic_1km`, 'Callisto Galileo/Voyager Global Mosaic 1km', 'open', ['tinted', 'filled']],
+  enceladus: ['NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute', `${PHOTOJOURNAL}color-maps-of-enceladus-2014/`, 'Color Maps of Enceladus - 2014', 'nasa', ['tinted']],
   titan: ['NASA/JPL-Caltech/Univ. Arizona', `${PHOTOJOURNAL}titan-mosaic-the-surface-under-the-haze/`, 'Titan Mosaic: The Surface Under the Haze', 'nasa', ['tinted']],
   triton: ['NASA/JPL/Lunar and Planetary Institute, Paul Schenk', `${USGS}triton_voyager_2_global_color_mosaic_600m`, 'Triton Voyager 2 Global Color Mosaic 600m', 'open', ['corrected', 'filled']],
   ceres: [DAWN, `${PHOTOJOURNAL}colorized-map-of-ceres-mercator-projection/`, 'Colorized Map of Ceres (Mercator Projection)', 'nasa', ['projection', 'filled']],
   vesta: [DAWN, `${USGS}vesta_dawn_fc_hamo_global_mosaic_60m`, 'Vesta Dawn FC HAMO Global Mosaic 60m', 'open', ['filled']],
+  c67p: ['ESA/Rosetta/MPS for OSIRIS Team; DLR; LAM/PSI', 'https://doi.org/10.26007/34vg-8s07', 'Shape models of 67P/C-G, RO-C-MULTI-5-67P-SHAPE-V2.0: SHAP4S and SHAP5', 'cc0'],
 };
 /** Asked for by the OPAL team, word for word. */
 export const OPAL_TEXT = 'This work used data acquired from the NASA/ESA HST Space Telescope, associated with OPAL program (PI: Simon, GO13937), and archived by the Space Telescope Science Institute, which is operated by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS 5-26555. All maps are available at http://dx.doi.org/10.17909/T9G593.';
@@ -59,6 +61,11 @@ export const DATA: Source[] = [
   ['orbits', 'Approximate Positions of the Planets', JPL, `${SSD}planets/approx_pos.html`, 'facts'],
   ['probes', 'Horizons System', JPL, `${SSD}horizons/`, 'facts'],
   ['low', 'CelesTrak', 'T. S. Kelso', 'https://celestrak.org', 'facts'],
+  ['low', 'SatNOGS DB', 'Libre Space Foundation', 'https://db.satnogs.org', 'bySa'],
+  ['low', 'Where the ISS at?', 'wheretheiss.at', 'https://wheretheiss.at', 'facts'],
+  ['low', 'TLE API', 'Ivan Stanojević', 'https://tle.ivanstanojevic.me', 'facts'],
   ['minor', 'Small-Body Database', JPL, `${SSD}tools/sbdb_lookup.html`, 'facts'],
+  ['worlds', 'Refining the Transit-timing and Photometric Analysis of TRAPPIST-1', 'E. Agol et al.', 'https://arxiv.org/abs/2010.01074', 'facts'],
+  ['worlds', 'TRAPPIST-1: Global Results of the Spitzer Exploration Science Program Red Worlds', 'E. Ducrot et al.', 'https://arxiv.org/abs/2006.13826', 'facts'],
   ['reading', 'Wikipedia', 'Wikipedia contributors', 'https://www.wikipedia.org', 'bySa'],
 ];

@@ -10,6 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/png" href="%BASE_URL%icon-32.png" />
+    <link rel="preload" href="/src/core.wasm" as="fetch" crossorigin />
     <link rel="preload" href="%BASE_URL%stars-near.bin" as="fetch" crossorigin />
     <link rel="preload" href="%BASE_URL%stars.json" as="fetch" crossorigin />
     <link rel="preload" href="%BASE_URL%maps/earth-small.webp" as="fetch" crossorigin />
@@ -56,14 +57,14 @@
         <div class="scroll">
           <div id="tongue"><h3><span data-t="language"></span></h3><div></div></div>
           <div id="apps"><h3><span data-t="apps"></span></h3><div></div></div>
-          <div class="pages"><h3><span data-t="read"></span></h3><p data-t="pitch"></p><div><button id="words" data-icon="words"><span data-t="glossary"></span></button><button id="about" data-icon="heart"><span data-t="credits"></span></button></div></div>
+          <div class="pages"><h3><span data-t="read"></span></h3><p data-t="pitch"></p><div><button id="words" data-icon="words"><span data-t="glossary"></span></button><button id="about" data-icon="heart"><span data-t="credits"></span></button><a id="story" href="%BASE_URL%about/" data-icon="globe"><span data-t="story"></span></a></div></div>
           <div id="keep" hidden><h3><span data-t="offline"></span></h3><p data-t="offlineNote"></p><button class="all"></button><button class="install" hidden></button></div>
         </div>
       </section>
       </div></div>
     </aside>
     <div id="parts" role="group" data-t-label="list">
-      <button data-part="planets" data-t="planets"></button><button data-part="crafts" data-t="crafts"></button><button data-part="stars" data-t="suns"></button><button data-part="deep" data-t="deepSky"></button><button data-part="galaxies" data-t="galaxies"></button>
+      <button data-part="planets" data-t="planets"></button><button data-part="crafts" data-t="crafts"></button><button data-part="landings" data-t="landings"></button><button data-part="stars" data-t="suns"></button><button data-part="deep" data-t="deepSky"></button><button data-part="galaxies" data-t="galaxies"></button>
     </div>
     <nav id="list" data-t-label="list"></nav>
     <section id="card" aria-live="polite">
@@ -97,6 +98,10 @@
     </dialog>
     <dialog id="glossary" class="folio" aria-labelledby="glossary-title">
       <header><h2 id="glossary-title" data-t="glossary"></h2><button class="close" data-t="close"></button></header>
+      <dl></dl>
+    </dialog>
+    <dialog id="reading" class="folio" aria-labelledby="reading-title">
+      <header><h2 id="reading-title"></h2><button class="close" data-t="close"></button></header>
       <dl></dl>
     </dialog>
     <div id="term" popover></div>

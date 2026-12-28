@@ -1,22 +1,22 @@
 import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Mesh, type PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 import type { Body } from './bodies';
-import type { Pass } from './flights';
+import { passedAt, type Pass } from './flights';
 import { smooth } from './curves';
 import { BEND_FRAGMENT, BEND_VERTEX } from './glsl';
 import { colorOf } from './theme';
 import { ribbon } from './trace';
 import { AU_KM } from './units';
 
-/** The way of a probe past a planet, and beside it the straight one that it would have taken past nothing. In AU, around the planet. */
+/** The way of a probe past a planet, and beside it the one that it would have taken past nothing, or without braking. In AU, around the planet. */
 export class Flyby {
   private readonly scene = new Scene();
   private readonly shared = {
-    uGain: { value: 0 }, uNow: { value: 0 }, uHeight: { value: 1 }, uRadius: { value: 1 }, uEye: { value: new Vector3() }, uProbe: { value: new Vector3() },
+    uGain: { value: 0 }, uNow: { value: 0 }, uHeight: { value: 1 }, uSoon: { value: 1 }, uWords: { value: 0 }, uRadius: { value: 1 }, uEye: { value: new Vector3() }, uProbe: { value: new Vector3() },
   };
   private readonly bent = this.line(new Color().setStyle(colorOf('accent'), 'srgb-linear'), 0);
-  private readonly straight = this.line(new Color(1, 1, 1), 1);
+  private readonly free = this.line(new Color(1, 1, 1), 1);
   private told: Pass | null = null;
-  /** Where the straight way ends. */
+  /** Where that other way ends. */
   readonly end = new Vector3();
 
   private line(color: Color, dashed: number) {
@@ -32,25 +32,29 @@ export class Flyby {
   load(pass: Pass) {
     if (this.told === pass) return;
     this.told = pass;
-    const { points, times, at, half } = pass, share = times.map((time) => (time - at) / half);
+    const { at, half } = pass, share = (time: number) => (time - at) / half;
+    // The probe flies on a curve through the places of the table, and so does its line.
+    const times = pass.times.flatMap((time, i, all) => (i ? [1, 2, 3].map((n) => all[i - 1] + ((time - all[i - 1]) * n) / 3) : [time]));
     this.bent.geometry.dispose();
-    ribbon(this.bent.geometry, share, points);
-    // It leaves with the speed that the probe has where the picture begins.
-    const [first, second] = points, pace = second.clone().sub(first).divideScalar(share[1] - share[0]), steps = 60;
-    const way = Array.from({ length: steps + 1 }, (_, i) => -1 + (i / steps) * 1.7);
-    this.straight.geometry.dispose();
-    const line = way.map((u) => first.clone().addScaledVector(pace, u + 1));
-    this.end.copy(line[steps]);
-    ribbon(this.straight.geometry, way, line);
+    ribbon(this.bent.geometry, times.map(share), times.map((time) => passedAt(pass, time)));
+    // The dashes are as long as the shader makes them in a way that is told from -1 to 0.7. On the way out of a catch the view
+    // draws back a hundred times as far, and they grow with the distance.
+    const { free, caught } = pass, along = [0];
+    for (let i = 1; i < free.length; i++) along.push(along[i - 1] + free[i].distanceTo(free[i - 1]) / (caught ? free[i].length() : 1));
+    this.free.geometry.dispose();
+    this.end.copy(free[free.length - 1]);
+    ribbon(this.free.geometry, along.map((s) => -1 + (1.7 * s) / along[along.length - 1]), free);
   }
 
-  /** `eye` and `hub` are where the viewer and the planet are, `au` how far one unit of the picture is; `probe` is a place in pixels and a radius. */
-  draw(renderer: WebGLRenderer, camera: PerspectiveCamera, body: Body, gain: number, now: number, hub: Vector3, au: number, probe: { x: number; y: number; radius: number }) {
+  /** `soon` is how far ahead the way to come is shown, in the time that `now` counts. `eye` and `hub` are where the viewer and the planet are, `au` how far one unit of the picture is; `probe` is a place in pixels and a radius, `words` how far from the left the words reach, in pixels. */
+  draw(renderer: WebGLRenderer, camera: PerspectiveCamera, body: Body, gain: number, now: number, soon: number, hub: Vector3, au: number, probe: { x: number; y: number; radius: number }, words: number) {
     const { scene, shared } = this, ratio = renderer.getPixelRatio(), size = renderer.getSize(new Vector2());
     scene.position.copy(hub);
     scene.scale.setScalar(1 / au);
     shared.uGain.value = smooth(0.55, 0.95, gain);
     shared.uNow.value = now;
+    shared.uSoon.value = soon;
+    shared.uWords.value = Math.max(1e-3, words * ratio);
     shared.uHeight.value = size.y;
     shared.uRadius.value = body.radiusKm / AU_KM;
     shared.uEye.value.copy(camera.position).sub(hub).multiplyScalar(au);

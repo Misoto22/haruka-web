@@ -1,3 +1,4 @@
+import { cardOf } from './card/which';
 import { DoubleSide, FramebufferTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, OrthographicCamera, PlaneGeometry, ShaderMaterial, Vector2, Vector4, type WebGLRenderer } from 'three';
 
 /**
@@ -17,14 +18,14 @@ const VERTEX = /* glsl */ `
     gl_Position = vec4(at.x / uSize.x * 2.0 - 1.0, 1.0 - at.y / uSize.y * 2.0, 0.0, 1.0);
   }`;
 const FRAGMENT = /* glsl */ `
-  uniform sampler2D uSky; uniform vec4 uPane; uniform vec2 uSize; uniform float uRatio, uRound, uPower, uFrost, uGain, uEdge;
+  uniform sampler2D uSky; uniform vec4 uFrom, uPane; uniform vec2 uSize; uniform float uRatio, uRound, uPower, uFrost, uGain, uEdge;
   const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
   float shape(vec2 p) {
     vec2 q = abs(p) - uPane.zw + uRound;
     vec2 corner = max(q, 0.0);
     return min(max(q.x, q.y), 0.0) + pow(pow(corner.x, uPower) + pow(corner.y, uPower), 1.0 / uPower) - uRound;
   }
-  vec3 sky(vec2 p, float lod) { vec2 at = (uPane.xy + p) / uSize; return textureLod(uSky, vec2(at.x, 1.0 - at.y), lod).rgb; }
+  vec3 sky(vec2 p, float lod) { vec2 at = (uPane.xy + p - uFrom.xy) / uFrom.zw; return textureLod(uSky, vec2(at.x, 1.0 - at.y), lod).rgb; }
   vec3 frosted(vec2 p, float sigma, float turn) {
     float lod = max(log2(sigma * uRatio * 0.7), 0.0);
     vec3 sum = vec3(0.0); float total = 0.0;
@@ -78,15 +79,20 @@ const FRAGMENT = /* glsl */ `
 const POWER = CSS.supports('corner-shape', 'superellipse(1.25)') ? 2 ** 1.25 : 2;
 
 export class Glass {
-  private readonly picture = Object.assign(new FramebufferTexture(1, 1), { magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true });
+  /** Whether it looks at the picture (`edges.ts`). The one for old browsers does not. */
+  static readonly looks: boolean = true;
+  /** What lies behind each pane: only that piece of the picture is copied, as the whole of it on a large screen would take longer than all the panes. */
+  private readonly pieces: FramebufferTexture[] = [];
   private readonly uniforms = {
-    uSky: { value: this.picture }, uPane: { value: new Vector4() }, uSize: { value: new Vector2() },
+    uSky: { value: null as FramebufferTexture | null }, uFrom: { value: new Vector4() }, uPane: { value: new Vector4() }, uSize: { value: new Vector2() },
     uRatio: { value: 1 }, uRound: { value: 0 }, uPower: { value: POWER }, uFrost: { value: 1 }, uEdge: { value: 1 }, uGain: { value: 1 },
   };
   private readonly mesh = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
     uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false,
     // The page counts downwards, which turns the pane over.
     side: DoubleSide,
+    // It is flat, so drawing its back and then its front would do the same work twice.
+    forceSinglePass: true,
   }));
   private readonly camera = new OrthographicCamera();
   private readonly size = new Vector2();
@@ -98,38 +104,63 @@ export class Glass {
   }
 
   draw(renderer: WebGLRenderer) {
-    let copied = false;
+    const seen: { box: DOMRect; round: number; gain: number; frost: number; edge: number; over?: boolean }[] = [];
     for (const { on: where, frost, edge = 1, over } of this.panes) for (const on of document.querySelectorAll<HTMLElement>(where)) {
       if (!on.checkVisibility({ visibilityProperty: true })) continue;
-      const box = on.getBoundingClientRect(), { uniforms } = this;
+      const box = on.getBoundingClientRect();
+      if (box.right < 0 || box.width < 2) continue;
       // It fades with whatever holds it.
       let gain = 1;
-      for (let one: HTMLElement | null = on; one && one !== document.body; one = one.parentElement) gain *= Number(getComputedStyle(one).opacity);
-      if (box.right < 0 || box.width < 2 || gain < 0.004) continue;
-      if (!copied || over) { this.copy(renderer); copied = true; }
+      for (let one: HTMLElement | null = on; one && one !== document.body; one = one.parentElement) {
+        const { opacity, overflowY, maskImage } = getComputedStyle(one);
+        gain *= Number(opacity);
+        // What has scrolled out of its list is cut off there, and its glass goes with it.
+        if (one === on || !/auto|scroll/.test(overflowY) || one.scrollHeight <= one.clientHeight) continue;
+        const { top, bottom } = one.getBoundingClientRect(), end = maskImage === 'none' ? bottom : bottom - 20;
+        gain *= Math.max(0, Math.min(1, (Math.min(box.bottom, end) - Math.max(box.top, top)) / box.height)) ** 2;
+      }
+      if (gain < 0.004) continue;
+      seen.push({ box, round: Math.min(parseFloat(getComputedStyle(on).borderTopLeftRadius) || 0, box.width / 2, box.height / 2), gain, frost, edge, over });
+    }
+    const { uniforms } = this;
+    renderer.getSize(uniforms.uSize.value);
+    uniforms.uRatio.value = renderer.getPixelRatio();
+    // All of them are copied before the first is drawn, so that the picture is finished once and not again for each.
+    const from = seen.map(({ box, frost, over }, i) => (over ? null : this.copy(renderer, i, box, frost)));
+    seen.forEach(({ box, round, gain, frost, edge }, i) => {
+      uniforms.uFrom.value.copy(from[i] ?? this.copy(renderer, i, box, frost));
+      uniforms.uSky.value = this.pieces[i];
       uniforms.uPane.value.set(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, box.height / 2);
-      uniforms.uRound.value = Math.min(parseFloat(getComputedStyle(on).borderTopLeftRadius) || 0, box.width / 2, box.height / 2);
+      uniforms.uRound.value = round;
       uniforms.uFrost.value = frost;
       uniforms.uEdge.value = edge;
       uniforms.uGain.value = gain;
       renderer.render(this.mesh, this.camera);
-    }
+    });
   }
 
-  private copy(renderer: WebGLRenderer) {
-    const { size, picture, uniforms } = this, gl = renderer.getContext() as WebGL2RenderingContext;
+  /** Keeps what a pane shows, with as much around it as its rim and its frost reach. Returns where that lies on the page. */
+  private copy(renderer: WebGLRenderer, i: number, box: DOMRect, frost: number): Vector4 {
+    const { size } = this, ratio = renderer.getPixelRatio(), around = 64 + 2 * frost;
     renderer.getDrawingBufferSize(size);
-    if (picture.image.width !== size.x || picture.image.height !== size.y) {
-      picture.dispose();
-      Object.assign(picture.image, { width: size.x, height: size.y });
-      picture.needsUpdate = true;
+    // In steps, or a pane that grows would need a new texture for every picture.
+    const long = (side: number, most: number) => Math.min(most, Math.ceil(((side + 2 * around) * ratio) / 64) * 64);
+    const width = long(box.width, size.x), height = long(box.height, size.y);
+    const x = Math.round(Math.min(Math.max(0, (box.x - around) * ratio), size.x - width)), y = Math.round(Math.min(Math.max(0, (box.y - around) * ratio), size.y - height));
+    const piece = this.pieces[i] ??= Object.assign(new FramebufferTexture(1, 1), { magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true });
+    if (piece.image.width !== width || piece.image.height !== height) {
+      piece.dispose();
+      Object.assign(piece.image, { width, height });
+      piece.needsUpdate = true;
     }
-    renderer.copyFramebufferToTexture(picture);
-    const { __webglTexture: texture } = renderer.properties.get(picture) as { __webglTexture: WebGLTexture };
+    // The graphics card counts upwards.
+    renderer.copyFramebufferToTexture(piece, new Vector2(x, size.y - y - height));
+    if (cardOf(renderer)) return new Vector4(x, y, width, height).divideScalar(ratio);
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const { __webglTexture: texture } = renderer.properties.get(piece) as { __webglTexture: WebGLTexture };
     renderer.state.bindTexture(gl.TEXTURE_2D, texture);
     gl.generateMipmap(gl.TEXTURE_2D);
     renderer.state.unbindTexture();
-    renderer.getSize(uniforms.uSize.value);
-    uniforms.uRatio.value = renderer.getPixelRatio();
+    return new Vector4(x, y, width, height).divideScalar(ratio);
   }
 }

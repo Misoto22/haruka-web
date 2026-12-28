@@ -15,6 +15,8 @@ export class Heavens {
     this.mesh.visible = false;
   }
 
+  get ready() { return this.look.ready; }
+
   update(camera: Camera, gain: number) {
     this.mesh.visible = gain > 0.003 && this.look.ready;
     this.uniforms.uGain.value = gain;

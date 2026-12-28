@@ -2,11 +2,13 @@ import {
   ACESFilmicToneMapping, AdditiveBlending, BackSide, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, LatheGeometry, ShaderMaterial, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NoToneMapping, type Object3D, OrthographicCamera, PMREMGenerator, PerspectiveCamera, Quaternion, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, type Texture, Vector2, Vector3, type Vector3Tuple, type WebGLRenderer,
 } from 'three';
 import { inApp } from './apps';
+import { complete } from './card/which';
 import type { Nozzles } from './burns';
 import type { Craft } from './crafts';
 import { PLUME_FRAGMENT, PLUME_VERTEX } from './glsl';
 import { finish } from './finish';
 import { frame, type Model, sent, type Slot } from './globe';
+import { RIDERS } from './riders';
 import { onOnePixel } from './warm';
 
 /** Models that have arrived and still have to go to the graphics card. */
@@ -55,7 +57,9 @@ void main() {
 }`;
 let around: Texture | null = null;
 /** What polished metal mirrors in space: black, a hard Sun and the soft light of a planet below. */
-function surroundings(renderer: WebGLRenderer): Texture {
+let taker: PMREMGenerator | null = null;
+/** Nothing while its shaders are still being compiled. */
+function surroundings(renderer: WebGLRenderer): Texture | null {
   if (around) return around;
   const room = new Scene(), ball = new SphereGeometry(1, 24, 16);
   const lamp = (color: string, power: number, size: number, ...at: [number, number, number]) => {
@@ -66,7 +70,10 @@ function surroundings(renderer: WebGLRenderer): Texture {
   };
   room.add(new Mesh(new SphereGeometry(40, 48, 24), new ShaderMaterial({ side: BackSide, vertexShader: AROUND_VERTEX, fragmentShader: AROUND_FRAGMENT })));
   lamp('#ffffff', 1.6, 1.8, 7, 2.5, -3);
-  around = new PMREMGenerator(renderer).fromScene(room, 0.01).texture;
+  const by = taker ??= new PMREMGenerator(renderer);
+  let made!: ReturnType<PMREMGenerator['fromScene']>;
+  if (!complete(renderer, () => { made = by.fromScene(room, 0.01); })) { made.dispose(); return null; }
+  around = made.texture;
   return around;
 }
 
@@ -106,7 +113,7 @@ export class Hull implements Model {
   private base = 0;
   private since = 0;
   /** Comes into view softly once it is there. */
-  private shown = 0;
+  protected shown = 0;
   private then = 0;
   private coarse: Object3D | null = null;
   private fine: { model: Group; meshes: Mesh[]; sent: number; shown: { value: number } } | null = null;
@@ -124,6 +131,10 @@ export class Hull implements Model {
   private readonly eye = new PerspectiveCamera();
 
   constructor(private readonly craft: Craft, private readonly nozzles?: Nozzles) {}
+
+  /** The time that is told: what the craft had let go before it is not there. */
+  epoch = Infinity;
+  private rider: Object3D | null = null;
 
   /** How strongly the engine blows, from 0 to 1, and which way its gas goes in the world, where that matters. */
   thrust = 0;
@@ -153,6 +164,7 @@ export class Hull implements Model {
 
   /** Hands models to the graphics card a little at a time, before they are first drawn. Called every frame. */
   static prepare(renderer: WebGLRenderer) {
+    Hull.shaded = null;
     const [hull] = waiting;
     if (hull && hull.send(renderer)) waiting.shift();
   }
@@ -181,7 +193,7 @@ export class Hull implements Model {
     if (next) { this.sendMap(renderer, next); return false; }
     if (this.compiling) return false;
     this.cold ??= meshesOf(this.root);
-    if (this.cold.length) { this.touch(renderer, this.cold.splice(0, BATCH)); return false; }
+    if (this.cold.length) { if (complete(renderer, () => this.touch(renderer, this.cold!.slice(0, BATCH)))) this.cold.splice(0, BATCH); return false; }
     this.state = 'loaded';
     return true;
   }
@@ -228,6 +240,8 @@ export class Hull implements Model {
     load(file).then((model) => {
       const twin = model.clone(), { reach, metres } = this.craft.view;
       finish(file, twin, 1 / (reach * metres));
+      const rider = RIDERS[file];
+      if (rider) twin.add(this.rider = rider.build());
       for (const mesh of meshesOf(twin)) mesh.castShadow = mesh.receiveShadow = true;
       this.coarse = this.placed(twin);
       this.root.add(this.coarse);
@@ -362,7 +376,47 @@ export class Hull implements Model {
     this.away = away;
   }
 
+  /** Whose shadows the lamp holds: there is one lamp for all, and it can only be filled ahead for one of them. */
+  private static shaded: Hull | null = null;
+  /** Looks away from everything, so that only shadows are drawn. */
+  private static readonly blind = new OrthographicCamera(-1e-3, 1e-3, 1e-3, -1e-3, 1e5, 1e5 + 1);
+
+  ahead(renderer: WebGLRenderer, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number) {
+    if (Hull.shaded) return;
+    this.pose(renderer, camera, slot, toward, up, time);
+    this.posed = true;
+    onOnePixel(renderer, () => renderer.render(Hull.stage, Hull.blind));
+    Hull.shaded = this;
+    Hull.stage.remove(this.root);
+  }
+  private posed = false;
+
   draw(renderer: WebGLRenderer, _scene: Scene, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number) {
+    if (this.posed) frame(camera, slot, toward, up); else this.pose(renderer, camera, slot, toward, up, time);
+    this.posed = false;
+    const { stage } = Hull, { shadowMap } = renderer, before = shadowMap.autoUpdate;
+    stage.add(this.root);
+    if (Hull.shaded === this) shadowMap.autoUpdate = false;
+    Hull.shaded = this;
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.clearDepth();
+    renderer.render(stage, camera);
+    renderer.toneMapping = NoToneMapping;
+    shadowMap.autoUpdate = before;
+    stage.remove(this.root);
+  }
+
+  /** Where the light comes from: over the shoulder of whoever looks. */
+  protected lamp(to: Vector3, camera?: PerspectiveCamera) { return camera ? to.set(-0.55, 0.75, 0.6).applyQuaternion(camera.quaternion) : to; }
+  /** How strongly its surroundings are mirrored in it, and light that comes from everywhere. */
+  protected readonly around: { mirrored: number; dim: number } = { mirrored: 0.75, dim: 0 };
+  /** For whoever turns otherwise than a spacecraft. */
+  protected turn(_to: Quaternion, _turned: number) { /* As it was posed. */ }
+  /** The directions of its own axes. */
+  protected sway({ x, y, z }: { x: Vector3; y: Vector3; z: Vector3 }) { this.root.updateMatrixWorld(); this.root.matrixWorld.extractBasis(x, y, z); }
+
+  /** Puts the hull and its lamps where they are now. */
+  private pose(renderer: WebGLRenderer, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number) {
     const { stage, sun, earthshine } = Hull;
     const now = performance.now(), dt = this.then ? Math.min(0.1, (now - this.then) / 1000) : 0;
     // How many times nearer than the close-up the viewer is.
@@ -387,23 +441,20 @@ export class Hull implements Model {
     // Close to a part it stands still, or the part would drift away.
     this.turned += Math.max(0, time - this.since) * 0.05 * Math.max(0, 1 - (nearer - 1) * 2);
     this.since = time;
-    this.spin.setFromAxisAngle(UP, this.base + this.turned);
+    this.spin.setFromAxisAngle(UP, this.base + (this.craft.faces ? 0.35 * Math.sin(this.turned * 2.5) : this.turned));
     this.root.quaternion.copy(this.lean).multiply(this.spin);
+    this.turn(this.root.quaternion, this.turned);
     if (this.blow && this.nozzles) this.root.quaternion.premultiply(new Quaternion().setFromUnitVectors(new Vector3(...this.nozzles.way).applyQuaternion(this.root.quaternion), this.blow));
+    if (this.rider) this.rider.visible = this.epoch < RIDERS[this.craft.file].until;
     this.burn(time);
     this.root.position.copy(this.aim).applyQuaternion(this.root.quaternion).negate();
     const light = slot.bright * this.shown;
-    sun.position.set(-0.55, 0.75, 0.6).applyQuaternion(camera.quaternion).setLength(FAR);
+    this.lamp(sun.position, camera).setLength(FAR);
     sun.intensity = 3.4 * light;
-    stage.environmentIntensity = 0.75 * light;
+    stage.environmentIntensity = this.around.mirrored * light;
     // Up close the eye gets used to the shadows, which the Earth below lights.
-    earthshine.intensity = 0.5 * light * Math.min(1, Math.max(0, nearer - 1));
+    earthshine.intensity = light * (this.around.dim + 0.5 * Math.min(1, Math.max(0, nearer - 1)));
     earthshine.position.copy(UP).multiplyScalar(-1).addScaledVector(toward, 0.9);
     stage.add(this.root, sun, sun.target, earthshine);
-    renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.clearDepth();
-    renderer.render(stage, camera);
-    renderer.toneMapping = NoToneMapping;
-    stage.remove(this.root);
   }
 }

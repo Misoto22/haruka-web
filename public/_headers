@@ -8,6 +8,8 @@
   Cache-Control: public, max-age=86400, must-revalidate
 /crafts/*
   Cache-Control: public, max-age=86400, must-revalidate
+/landers/*
+  Cache-Control: public, max-age=86400, must-revalidate
 /launch/*
   Cache-Control: public, max-age=86400, must-revalidate
 /cards/*

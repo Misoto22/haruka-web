@@ -23,8 +23,8 @@
 
 - **What:** a 3D map of the universe in the browser. Scroll to leave the Earth, click anything to fly there. Nothing to install, no account.
 - **Real:** maps from NASA missions, 119,322 stars at their measured distances, planets and spacecraft where they are today.
-- **83 places:** planets, moons, 18 spacecraft, 24 constellations, nebulae, clusters, galaxies and the black hole in the middle of ours.
-- **Fast:** the first picture needs about 400 KB, and it runs as smoothly as your screen can show.
+- **149 places:** planets, moons, a comet, 18 spacecraft, 41 landing sites and crashes, ten bright stars, the seven planets of the star TRAPPIST-1, 24 constellations, nebulae, clusters, galaxies, a pulsar and five black holes, each filmed in a way of its own.
+- **Fast:** the first picture needs about 530 KB, and it runs as smoothly as your screen can show.
 - **Try it:** open [haruka.pro](https://haruka.pro), or `pnpm install && pnpm dev`.
 
 ## A look around
@@ -39,6 +39,7 @@
 
 - **Fly** from a planet to the nearest galaxies and back without a cut.
 - **Retrace a mission** from the launch pad on: Voyager, Cassini, Juno, Parker, Webb and others.
+- **Stand where they came down:** the Apollo crews, the rovers of Mars, Huygens on Titan, and the probes that crashed. Each one comes down again before you.
 - **Compare true sizes** of a planet, its moons and the Earth beside each other.
 - **Look things up:** every place has facts, sources and an address of its own, in English, 简体中文, 繁體中文 and 日本語.
 - **Take it along:** installed from the browser, it works without a connection.
@@ -55,7 +56,8 @@
 | | |
 |---|---|
 | **Rust → WebAssembly** | positions of planets, moons and spacecraft, and the way the camera flies |
-| **three.js, WebGL 2** | the scene: globes, models, stars and nebulae |
+| **three.js** | the scene: globes, models, stars and nebulae |
+| **wgpu on WebGPU** | draws that scene where the browser and its graphics card can; everywhere else three.js draws it with WebGL 2 |
 | **GLSL** | our own shaders for air, city lights, rings, rocket smoke and the light bent by the black hole |
 | **TypeScript** | the page and its controls, strict and without a framework |
 | **Vite** | the build, and a prerendered page for every place in four languages |
@@ -72,6 +74,7 @@ pnpm dev      # http://localhost:2460
 pnpm build    # typecheck and static files in dist/
 pnpm test     # the Rust core
 pnpm places   # compares the planets with JPL Horizons
+pnpm watch    # flies between destinations in a real browser, and measures every picture
 ```
 
 | Folder | Holds |
@@ -79,7 +82,7 @@ pnpm places   # compares the planets with JPL Horizons
 | `core/` | where everything is and how the camera moves (Rust) |
 | `src/` | the page: drawing, words, controls |
 | `public/` | maps, models, pictures, music, stars |
-| `server/` | adds up visits: daily sums, no cookies, nobody recognised |
+| `server/` | adds up visits (daily sums, no cookies, nobody recognised) and passes on the latest low orbits |
 | `scripts/` | how the files in `public/` were made, and the prerendered pages |
 
 ## Read more

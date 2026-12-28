@@ -1,5 +1,6 @@
 import { inApp } from './apps';
 import { CRAFTS, titleOf } from './crafts';
+import { LANDINGS, MODELS, type Figure } from './landings';
 import { DEEP } from './deep';
 import { onLanguage, t } from './i18n';
 import { brand, sign, sourceLink } from './icons';
@@ -18,7 +19,7 @@ const CAPE: Source[] = [
 ];
 const COMMONS = 'https://commons.wikimedia.org/wiki/File:';
 const MUSIC: Source[] = [
-  ...ALBUMS.music.map(({ key, title, by }): Source => ['music', title, by, `https://www.scottbuckley.com.au/library/${key}/`, 'by', ['evened']]),
+  ...[...ALBUMS.music, ...ALBUMS.holes].map(({ key, title, by }): Source => ['music', title, by, `https://www.scottbuckley.com.au/library/${key}/`, 'by', ['evened']]),
   ['record', 'The Sounds of Earth, and Record Cover (photographs)', 'NASA', `${COMMONS}The_Sounds_of_Earth_Record_Cover_-_GPN-2000-001978.jpg`, 'nasa'],
   ['record', 'Greetings in 55 Languages', 'NASA', `${COMMONS}Voyager_Golden_Record_-_Greetings_In_55_Languages.mp3`, 'open', ['evened']],
   ['record', 'The Sounds of Earth', 'NASA', 'https://science.nasa.gov/mission/voyager/golden-record-contents/sounds/', 'open', ['evened']],
@@ -72,14 +73,23 @@ function models(): Work[] {
   });
 }
 
+/** The same for what stands on the ground of other worlds. */
+function landers(): Work[] {
+  const all = Object.entries(MODELS) as [Figure, [string, string]][];
+  return all.filter(([, [, url]], i) => all.findIndex(([, [, other]]) => other === url) === i).map(([figure, [title, url]]) => {
+    const there = LANDINGS.filter((one) => MODELS[one.figure]?.[1] === url);
+    return { ball: ballOf(`landers/${figure}`), thing: there.length ? there.map(({ key }) => t.landings[key][0]).join(t.works.comma) : title, title, who: 'NASA', url, licence: 'nasa' };
+  });
+}
+
 export function fill() {
   const { groups, notes, things } = t.works;
   const listed = (rows: Source[]): Work[] => rows.map(([thing, title, who, url, licence, changes]) => ({ thing: things[thing], title, who, url, licence, changes, ball: thing === 'record' ? coverOf('record') : undefined }));
-  const music = listed(MUSIC).map((work, n) => ({ ...work, ball: work.ball ?? coverOf(ALBUMS.music[n].key) }));
+  const music = listed(MUSIC).map((work, n) => ({ ...work, ball: work.ball ?? coverOf([...ALBUMS.music, ...ALBUMS.holes][n].key) }));
   const parts: [string, Work[], string?][] = [
     [groups.maps, [...Object.entries(IMAGES).map(([key, [who, url, title, licence, changes]]) => ({ ball: ballOf(`maps/${key}`), thing: t.names[key], title, who, url, licence, changes })), ...listed(SKY)], `${notes.maps}\n${OPAL_TEXT}`],
-    [groups.deep, DEEP.map(({ key, image: [who, url, title] }) => ({ ball: ballOf(`deep/${key}`), thing: t.deep[key][0], title, who, url, licence: 'by', changes: key === 'm31' ? ['foreground'] : undefined })), notes.deep],
-    [groups.crafts, models(), notes.crafts],
+    [groups.deep, DEEP.flatMap(({ key, image }) => (image ? [{ key, image }] : [])).map(({ key, image: [who, url, title] }) => ({ ball: ballOf(`deep/${key}`), thing: t.deep[key][0], title, who, url, licence: 'by', changes: key === 'm31' ? ['foreground'] : undefined })), notes.deep],
+    [groups.crafts, [...models(), ...landers()], notes.crafts],
     [groups.launch, listed(CAPE), notes.launch],
     [groups.music, music],
     [groups.data, listed(DATA)],

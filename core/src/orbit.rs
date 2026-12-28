@@ -65,8 +65,44 @@ impl Low {
     }
 }
 
+/// The direction of something among the stars, from its J2000 degrees.
+pub fn toward(ra: f64, dec: f64) -> Vec3 {
+    let ((sr, cr), (sd, cd), (st, ct)) = (ra.to_radians().sin_cos(), dec.to_radians().sin_cos(), 23.439_291_1_f64.to_radians().sin_cos());
+    let (x, y, z) = (cd * cr, cd * sr, sd);
+    vec3(x, z * ct - y * st, -(y * ct + z * st))
+}
+
 /// How the Earth stands among the stars: its north, and the side that it turns to them at this moment.
 pub fn earth(time: f64) -> Quat {
     let turned = (280.460_618_37 + 360.985_647_366_29 * (centuries(time) * 36_525.0)) % 360.0;
-    Quat::about(vec3(1.0, 0.0, 0.0), TILT.to_radians()).after(Quat::about(UP, turned.to_radians()))
+    Quat::about(vec3(1.0, 0.0, 0.0), -TILT.to_radians()).after(Quat::about(UP, turned.to_radians()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bodies::{BODIES, STATION, find};
+    /// Degrees north and east of what stands above in a direction from the Earth.
+    fn over(time: f64, way: Vec3) -> [f64; 2] { let v = earth(time).back().turn(way.unit()); [v.y.asin().to_degrees(), (-v.z).atan2(v.x).to_degrees()] }
+
+    /// The Sun stands above the tropics at the solstices, above the equator at the equinoxes, and in the south at noon in Greenwich.
+    #[test]
+    fn lights_the_earth_by_season_and_hour() {
+        // The equinox of J2000, from which all is measured, has moved on a little: that is 0.15 degrees.
+        // 2026: March 20 14:46, June 21 08:24, September 23 00:05, December 21 20:50, all in UTC.
+        for (time, north) in [(1_774_017_960e3, 0.0), (1_782_030_240e3, TILT), (1_790_121_900e3, 0.0), (1_797_886_200e3, -TILT)] {
+            let [lat, lon] = over(time, -BODIES[find("earth").unwrap()].place(time));
+            // By a sundial noon is up to 17 minutes off.
+            let noon = 180.0 - (time / 86_400_000.0).fract() * 360.0;
+            assert!((lat - north).abs() < 0.2, "the Sun stands above {lat} degrees north, not {north}");
+            assert!(((lon - noon + 180.0).rem_euclid(360.0) - 180.0).abs() < 4.3, "the Sun stands above {lon} degrees east, not {noon}");
+        }
+    }
+
+    /// Its way leans on the equator by 51.6 degrees: it never gets further north or south.
+    #[test]
+    fn keeps_the_station_between_its_latitudes() {
+        let highest = (0..5600).map(|s| { let time = 1.798e12 + f64::from(s) * 1000.0; over(time, STATION.at(time))[0].abs() }).fold(0.0, f64::max);
+        assert!((highest - STATION.i).abs() < 0.1, "the station gets {highest} degrees from the equator");
+    }
 }

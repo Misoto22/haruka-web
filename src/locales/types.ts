@@ -1,4 +1,5 @@
 import type { Part } from '../parts';
+import type { Famous } from '../famous';
 import type { Site } from '../sites';
 export type Pair = [string, string];
 /** Terms that need explaining. */
@@ -7,8 +8,8 @@ export type Term =
 
 /** Everything the page says, in one language. */
 export interface Words {
-  /** What can be heard: the names of the two albums, and what the second one is. */
-  albums: Record<'music' | 'record' | 'note', string>;
+  /** What can be heard: the names of the albums, and what the last one is. */
+  albums: Record<'music' | 'holes' | 'record' | 'note', string>;
   record: Record<'greetings' | 'earth' | 'bach' | 'mozart' | 'beethoven', string>;
   /** Keeping all files on the device; sizes in megabytes. */
   offline: { all: (mega: number) => string; part: (have: number, mega: number) => string; done: string; failed: string; install: string };
@@ -18,17 +19,17 @@ export interface Words {
   seen: Record<'light' | 'radar' | 'heat', string>;
   /** What search engines and shared links show of a place: `full` names it as people look for it, where the page is shorter. */
   seo: {
-    full: Partial<Record<string, string>>; body: (name: string) => string; craft: (name: string) => string; past: (name: string) => string;
-    deep: (name: string, latin: string) => string; figure: (name: string, meaning: string) => string; places: string; constellations: string;
+    full: Partial<Record<string, string>>; body: (name: string) => string; craft: (name: string) => string; star: (name: string) => string; past: (name: string) => string;
+    site: (name: string, world: string) => string; deep: (name: string, latin: string) => string; figure: (name: string, meaning: string) => string; places: string; constellations: string;
   };
   /** Plain strings; `data-t` attributes in index.html point here. */
   ui: Record<
-    | 'home' | 'pitch' | 'getApp' | 'apps' | 'more' | 'read' | 'find' | 'clear' | 'none' | 'craftsNote' | 'orbitsNote' | 'windNote' | 'starsNote' | 'offlineNote' | 'offline' | 'full' | 'leaveFull' | 'title' | 'stars' | 'retrace' | 'heliopause' | 'layers' | 'orbits' | 'wind' | 'planets' | 'suns' | 'deepSky' | 'music' | 'volume' | 'noMusic'
-    | 'lookUp' | 'sky' | 'list' | 'ruler' | 'hint' | 'hintTouch' | 'language' | 'credits' | 'close' | 'glossary' | 'allTerms' | 'trueSizes' | 'wikipedia' | 'astronomy' | 'hole' | 'nebula' | 'remnant'
-    | 'globular' | 'satellite' | 'spiral' | 'back' | 'midway' | 'midwayVirgo' | 'galaxies' | 'inGroup' | 'beyondGroup' | 'elliptical' | 'starburst' | 'where' | 'inDisc' | 'aboveDisc'
+    | 'home' | 'pitch' | 'getApp' | 'apps' | 'more' | 'read' | 'readOn' | 'find' | 'clear' | 'none' | 'craftsNote' | 'orbitsNote' | 'windNote' | 'starsNote' | 'offlineNote' | 'offline' | 'full' | 'leaveFull' | 'title' | 'stars' | 'retrace' | 'heliopause' | 'layers' | 'orbits' | 'wind' | 'planets' | 'suns' | 'deepSky' | 'music' | 'volume' | 'noMusic'
+    | 'lookUp' | 'sky' | 'list' | 'ruler' | 'hint' | 'hintTouch' | 'language' | 'credits' | 'close' | 'glossary' | 'story' | 'allTerms' | 'trueSizes' | 'wikipedia' | 'astronomy' | 'hole' | 'pulsar' | 'nebula' | 'remnant'
+    | 'globular' | 'satellite' | 'spiral' | 'back' | 'midway' | 'midwayVirgo' | 'galaxies' | 'inGroup' | 'beyondGroup' | 'elliptical' | 'starburst' | 'redDwarf' | 'exoplanet' | 'painted' | 'where' | 'inDisc' | 'aboveDisc'
     | 'belowDisc' | 'middle' | 'outside' | 'guest' | 'photo' | 'away' | 'across' | 'mass' | 'failed' | 'lost' | 'again' | 'noGraphics' | 'stop' | 'flyOut' | 'allTheWay' | 'toEarth'
     | 'here' | 'galaxy' | 'solarSystem' | 'interstellar' | 'centre' | 'star' | 'noNumber' | 'next' | 'previous' | 'play' | 'pause' | 'timeline' | 'image' | 'planet'
-    | 'dwarf' | 'moon' | 'asteroid' | 'probe' | 'telescope' | 'station' | 'crafts' | 'model' | 'explore' | 'stage' | 'menu',
+    | 'dwarf' | 'moon' | 'asteroid' | 'comet' | 'probe' | 'telescope' | 'station' | 'crafts' | 'model' | 'landings' | 'landing' | 'crewed' | 'crash' | 'burnt' | 'watchLanding' | 'watchCrash' | 'watchBurn' | 'watchEnd' | 'explore' | 'stage' | 'menu',
     string
   >;
   /** Words of the credits. Titles and authors are not translated. */
@@ -36,7 +37,7 @@ export interface Words {
   sizes(name: string, other: string, times: number): string;
   works: {
     groups: Record<'music' | 'maps' | 'deep' | 'crafts' | 'launch' | 'data' | 'tools' | 'ideas' | 'drawn' | 'privacy', string>;
-    things: Record<'stars' | 'clusters' | 'galaxies' | 'orbits' | 'probes' | 'low' | 'minor' | 'reading' | 'render' | 'glass' | 'icons' | 'look' | 'journey' | 'cape' | 'florida' | 'shuttle' | 'flags' | 'lamps' | 'band' | 'music' | 'record', string>;
+    things: Record<'stars' | 'clusters' | 'galaxies' | 'orbits' | 'probes' | 'low' | 'minor' | 'worlds' | 'reading' | 'render' | 'glass' | 'icons' | 'look' | 'journey' | 'cape' | 'florida' | 'shuttle' | 'flags' | 'lamps' | 'band' | 'music' | 'record', string>;
     terms: Record<'open' | 'nasa' | 'opal' | 'free' | 'facts' | 'idea', string>;
     changes: Record<'tinted' | 'corrected' | 'filled' | 'contrast' | 'projection' | 'foreground' | 'baked' | 'mirrored' | 'converted' | 'merged' | 'lamps' | 'calmed' | 'evened', string>;
     notes: Record<'maps' | 'deep' | 'crafts' | 'launch' | 'drawn' | 'privacy', string>;
@@ -50,9 +51,15 @@ export interface Words {
   names: Record<string, string>;
   /** Text, and a fact that is not a number. */
   bodies: Record<string, { about: string; more?: Pair }>;
+  /** Name and text of each place where something came down, under its key; `src/landings.ts` has the rest. */
+  landings: Record<string, [name: string, about: string]>;
   facts: Record<'diameter' | 'day' | 'year' | 'moons' | 'surface' | 'age' | 'spin' | 'circuit', (n: number) => Pair> & Record<'owner' | 'builder' | 'europe', string> & { apart(planet: string, km: string): Pair; visit(year: number, craft: string): Pair }
     /** For spacecraft; a signal in hours, a speed in kilometres a second, the year of the last contact or of the end if there is one, and the month that its orbit is from. */
-    & { launched(day: string): Pair; height(km: string): Pair; signal(hours: number): Pair; speed(n: number): Pair; rocket(name: string): Pair; agencies(names: string[]): Pair; flown(years: number): Pair; zone(key: 'planets' | 'outer' | 'inside' | 'beyond'): Pair; contact(lost?: number, ended?: number): Pair; then(month: string): Pair };
+    & { launched(day: string): Pair; height(km: string): Pair; signal(hours: number): Pair; speed(n: number): Pair; rocket(name: string): Pair; agencies(names: string[]): Pair; flown(years: number): Pair; zone(key: 'planets' | 'outer' | 'inside' | 'beyond'): Pair; contact(lost?: number, ended?: number): Pair; then(month: string): Pair }
+    /** For planets of other stars, as multiples of the Earth's: the light that they get, and their mass. */
+    & { light(times: number): Pair; weight(earths: number): Pair }
+    /** For landings: the day, the world and the place on it, the last word from there, and the way that was driven. */
+    & { touchdown(day: string, crash: boolean): Pair; spot(lat: number, lon: number): Pair; silent(day: string, crewed: boolean): Pair; driven(km: number): Pair; struck(n: number): Pair };
   /** Name, second name, text. */
   constellations: Record<string, [string, string, string]>;
   /** Names of stars that differ from the international ones. */
@@ -71,10 +78,12 @@ export interface Words {
   ly(n: number): string;
   suns(n: number): string;
   /** The flight of a probe: which side of the edge of the solar wind it is on, names of its stops that are not planets, and what happened, by `stop` or by `probe.stop`. */
-  route: { zones: Record<'planets' | 'outer' | 'inside' | 'beyond', string>; far(au: string): string; high(length: string): string; site(port: Site['port'], complex: string): [string, string]; liftoff(time: string): [string, string]; nearest(name: string, km: string): [string, string]; pace(before: number, after: number): [string, string]; straight(name: string): string; stops: Record<string, string>; about: Record<string, string> };
+  route: { zones: Record<'planets' | 'outer' | 'inside' | 'beyond', string>; far(au: string): string; high(length: string): string; site(port: Site['port'], complex: string): [string, string]; liftoff(time: string): [string, string]; nearest(name: string, km: string): [string, string]; pace(before: number, after: number): [string, string]; straight(name: string): string; unbraked: string; round(days: number): [string, string]; around(name: string): [string, string]; stops: Record<string, string>; about: Record<string, string> };
   backTo(name: string): string;
   from(name: string): string;
   flyTo(name: string): string;
+  /** What there is to know about the stars that have an address of their own. */
+  stars: Record<Famous, string>;
   starAbout(distance: string, years: number, year: number): string;
   brightest: string;
   starFacts(suns: string, kelvin: string, size: string, spectrum: string): Pair[];

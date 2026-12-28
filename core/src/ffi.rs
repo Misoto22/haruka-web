@@ -1,4 +1,4 @@
-//! The one door for all three: plain C, which Swift reads through `include/lightyears.h` and the browser as WebAssembly.
+//! The one door for all three: plain C, which Swift reads through `native/Shared/lightyears.h` and the browser as WebAssembly.
 //! Every pointer must lead to as many values as are named beside it; places are written as x, y, z.
 use crate::{bodies, glide, orbit, scale, space::Vec3, stars};
 use std::{alloc, slice};
@@ -72,10 +72,6 @@ pub unsafe extern "C" fn ly_glide_at(glide: *const glide::Glide, t: f64, out: *m
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ly_glide_free(glide: *mut glide::Glide) { drop(unsafe { Box::from_raw(glide) }) }
 
-/// What a drawing needs to know of a body.
-#[repr(C)]
-pub struct Look { pub at: Vec3, pub radius: f64, pub tilt: f64, pub halo: f64, pub grain: f64, pub tone: f64, pub day_hours: f64, pub ring_inner: f64, pub ring_outer: f64, pub glow: u32 }
-
 #[unsafe(no_mangle)]
 pub extern "C" fn ly_body_count() -> u32 { bodies::BODIES.len() as u32 }
 /// The key of a body, as so many bytes without a zero at the end.
@@ -86,13 +82,5 @@ pub unsafe extern "C" fn ly_body_key(body: u32, length: *mut usize) -> *const u8
     let key = bodies::BODIES[body as usize].key;
     unsafe { *length = key.len() }
     key.as_ptr()
-}
-/// # Safety
-/// `out` can be written.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ly_body_look(body: u32, time: f64, out: *mut Look) {
-    let b = &bodies::BODIES[body as usize];
-    let [ring_inner, ring_outer] = b.rings.unwrap_or_default();
-    unsafe { *out = Look { at: b.place(time), radius: b.radius(), tilt: b.tilt, halo: b.halo, grain: b.grain, tone: b.tone, day_hours: b.day_hours, ring_inner, ring_outer, glow: b.glow } }
 }
 

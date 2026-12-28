@@ -1,50 +1,63 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Line, Matrix4, PerspectiveCamera, Points, Quaternion, Scene,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Line, Matrix4, PCFShadowMap, PerspectiveCamera, Points, Quaternion, Scene,
   ShaderMaterial, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import { begin, count as note } from './count';
-import { asked, follow, homeLink, onReturn } from './visited';
+import { asked, follow, homeLink, linkIn, onPlace, onReturn, storyLink } from './visited';
 import { warm, warmNext } from './warm';
 import { AU_KM, BODIES, DAY, EARTH, MOON, PC_AU, PC_LY, SOLAR, SUN, bodyOf, distanceOf, gone, placeAt, planetOf, track, type Body } from './bodies';
 import { CONSTELLATIONS, Figures } from './constellations';
 import { IMAGES } from './sources';
 import { CRAFTS, earthTurn, turned } from './crafts';
 import { SITES } from './sites';
-import { DEEP, Hole, isGalaxy, isRemote, Picture, type Deep } from './deep';
-import { awayOf, craftAway, deepFacts, factsOf } from './facts';
-import { CENTER, GALACTIC, Galaxy, SUPERGALACTIC } from './galaxy';
+import { DEEP, elsewhere, Hole, HOLES, HOMES, isDrawn, isGalaxy, isRemote, Picture, SHOTS, type Deep } from './deep';
+import { Pulsar } from './pulsar';
+import { Comet, COMET_REACH } from './comet';
+import { HOST, near as nearSystem, share as shareOf, Worlds, type World } from './worlds';
+import { awayOf, craftAway, deepFacts, factsOf, siteFacts, siteKind, starAbout, starFacts } from './facts';
+import { FAMOUS } from './famous';
+import { CENTER, GALACTIC, Galaxy, NORTH, SUPERGALACTIC } from './galaxy';
 import { openGlossary } from './glossary';
+import { cardFor } from './card/which';
 import { Globe, globesOf, shifted, type Model, type Slot } from './globe';
 import { Heavens } from './heavens';
 import { Nearby } from './nearby';
+import { Passing } from './passing';
 import { Hull } from './hull';
 import { DOT_FRAGMENT, DOT_VERTEX, NEARBY_FRAGMENT, NEARBY_VERTEX, ORBIT_FRAGMENT, ORBIT_VERTEX, STARS_FRAGMENT, STARS_VERTEX } from './glsl';
 import { hold, LANGUAGES, language, onLanguage, speak, t, spanOf } from './i18n';
 import { Circling, besideAt, moonTrack } from './moving';
 import { Pace } from './pace';
+import { Dive } from './dive';
 import { facing, Glide, Relay } from './glide';
 import { Sizes } from './sizes';
-import { NOZZLES } from './burns';
+import { BESIDE, NOZZLES } from './burns';
 import { Flyby } from './flyby';
 import { HELIOPAUSE, middleOf, nameOf, Route, type Scene as Closeup, zoneOf } from './route';
 import { hasRoute, Trace } from './trace';
 import { momentOf, SEEN, takerOf } from './seen';
+import { again } from './again';
 import { board } from './music';
+import { readOn } from './reading';
 import { underlined } from './underline';
-import { offerApps } from './apps';
+import { inApp, offerApps } from './apps';
 import { keepOffline } from './offline';
 import { toggleFull, watchFull } from './full';
-import { buildIndex, markIndex, sidebar } from './sidebar';
+import { buildIndex, type Chapter, markIndex, sidebar } from './sidebar';
 import type { Launch } from './launch';
+import type { Ground } from './ground';
+import { endingOf, isCrash, landingOf, LANDINGS, MODELS, type Landing } from './landings';
 import { closerBy, distanceAt, END, GALAXY, GROUP, inWords, NEIGHBOURS, placeOf, REALM } from './scale';
 import { clamp, ease, mix, smooth } from './curves';
 import { firstOn, isPlain, OWNERS, type Nation, PART_KEYS, PARTS, type Part as StationPart } from './parts';
+import { renewed } from './live';
 import { isReady, loadFlights, passedAt, wayOf, type Pass } from './flights';
-import { Catalogue, FAMOUS, starName, type Star } from './stars';
+import { Catalogue, makeOf, starName, type Star } from './stars';
 import { layout, measure } from './theme';
 import './credits';
 import './fold';
 import './phone';
+import { Edges } from './edges';
 import { Glass } from './glass';
 import { pageBelow, SystemGlass } from './system';
 import { buildRuler, drawLabels, fillCard, fillSteady, moveRuler, pick, showCard, showLayers, showList, showParts, type Entry, type Fact, type Part, showMode, turning, type Label, type Stop } from './ui';
@@ -71,7 +84,7 @@ interface Flight {
   /** How the view turns on a way to or from a spacecraft: from yaw and pitch, by so much. */
   turn?: { yaw: number; pitch: number; by: { yaw: number; pitch: number } };
   /** Between bodies of one family the camera glides over directly. */
-  glide?: (Glide | Relay) & { yaw: number; pitch: number; hold: { x: number; y: number }; behind?: Behind };
+  glide?: (Glide | Relay | Dive) & { yaw: number; pitch: number; hold: { x: number; y: number }; behind?: Behind };
 }
 
 /** What the camera looks at. Places are parsecs from the Sun. */
@@ -92,16 +105,25 @@ async function start() {
   measure();
   // Fingers and keys are for `canvas`; the picture may lie in a page below this one.
   const canvas = pick<HTMLCanvasElement>('#sky'), drawn = pageBelow(canvas);
+  // Neither the glass of the apps nor that of old browsers looks at the picture; the browser may then smooth its edges, or leave them.
+  const own = drawn === canvas && Glass.looks;
   let renderer: WebGLRenderer;
-  try { renderer = new WebGLRenderer({ canvas: drawn, antialias: true, powerPreference: 'high-performance' }); } catch (error) { throw new NoGraphics('WebGL 2 is missing', { cause: error }); }
+  const card = drawn === canvas ? await cardFor(drawn, asked ?? 'earth', !!(landingOf(asked) ?? bodyOf(asked ?? '')?.craft)) : null;
+  try { renderer = card?.asRenderer ?? new WebGLRenderer({ canvas: drawn, antialias: !own, powerPreference: 'high-performance' }); } catch (error) { throw new NoGraphics('WebGL 2 is missing', { cause: error }); }
+  drawn.addEventListener('webglcontextrestored', again);
+  const edges = own && !card ? new Edges(renderer.getContext() as WebGL2RenderingContext) : null;
   renderer.autoClear = false;
   renderer.setClearColor(0x000000);
+  // On for good: the shaders of whatever is lit are others without it, and would be made anew after every landing and launch.
   renderer.shadowMap.enabled = true;
-  const catalogue = await Catalogue.load(), glass = drawn !== canvas ? new SystemGlass() : new Glass([{ on: '#card .sheet', frost: 15 }, { on: '#tour, body:not(.opened) #card .actions button', frost: 3 }, { on: '#side .pane', frost: 30, edge: 0.6 }, { on: '#side .bar', frost: 30, edge: 0.6 }, { on: '#side .drop', frost: 1.2, edge: 0.3, over: true }]);
+  renderer.shadowMap.type = PCFShadowMap;
+  const [catalogue] = await Promise.all([Catalogue.load(), renewed]), glass = drawn !== canvas ? new SystemGlass() : new Glass([{ on: '#card .sheet', frost: 15 }, { on: '#tour, body:not(.opened) #card .actions button', frost: 3 }, { on: '#side .pane', frost: 30, edge: 0.6 }, { on: '#side .bar', frost: 30, edge: 0.6 }, { on: '#side .drop', frost: 1.2, edge: 0.3, over: true }]);
 
   // --- things in the sky ---
   const sky = new Scene(), stage = new Scene();
   const camera = new PerspectiveCamera(FOV, 1, 1e-5, 1e14), near = new PerspectiveCamera(FOV, 1, 0.1, 100);
+  /** For finding a place on a globe that is already drawn. */
+  const lent = new PerspectiveCamera(FOV, 1, 0.1, 100);
   const flat = { transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending };
 
   const starMaterial = new ShaderMaterial({
@@ -119,6 +141,7 @@ async function start() {
   sky.add(galaxy.group);
   const nearby = new Nearby(new ShaderMaterial({ ...flat, vertexShader: NEARBY_VERTEX, fragmentShader: NEARBY_FRAGMENT, uniforms: { uPixel: starMaterial.uniforms.uPixel, uGain: { value: 0 } } }));
   sky.add(nearby.points);
+  const passing = [1, 2].map((salt) => new Passing(sky, flat, starMaterial.uniforms.uPixel, salt));
   const heavens = new Heavens();
   sky.add(heavens.mesh);
 
@@ -159,19 +182,23 @@ async function start() {
   sky.add(dotPoints);
 
   // --- where we are ---
-  const sharpness = renderer.capabilities.getMaxAnisotropy(), balls = globesOf(SOLAR.filter((b) => !b.craft), sharpness);
+  const sharpness = renderer.capabilities.getMaxAnisotropy(), balls = globesOf(SOLAR.filter((b) => !b.craft && b.kind !== 'comet'), sharpness);
   const solar: Target[] = SOLAR.map((body) => ({
-    key: body.key, get name() { return t.names[body.key]; }, at: places.get(body.key)!, radius: body.radiusKm / AU_KM, globe: body.craft ? new Hull(body.craft, NOZZLES[body.key]) : balls.get(body.key)!, body,
+    key: body.key, get name() { return t.names[body.key]; }, at: places.get(body.key)!, radius: body.kind === 'comet' ? COMET_REACH : body.radiusKm / AU_KM, globe: body.craft ? new Hull(body.craft, NOZZLES[body.key]) : body.kind === 'comet' ? new Comet(places.get(body.key)!) : balls.get(body.key)!, body,
   }));
   const asTarget = (star: Star): Target => ({
-    key: `star-${star.index}`, get name() { return star.name; }, at: star.at, radius: (SUN.radiusKm / AU_KM) * star.size, globe: new Globe(star.color), star,
+    key: star.key, get name() { return star.name; }, at: star.at, radius: (SUN.radiusKm / AU_KM) * star.size, globe: new Globe(star.color, undefined, 1, makeOf(star)), star,
   });
   /** Photographs of what is far away; the black hole is drawn, and its photograph stands for it from afar. */
-  const pictures = new Map(DEEP.map((deep) => [deep.key, new Picture(deep.key, sharpness)]));
+  const pictures = new Map(DEEP.filter(({ world }) => !world).map((deep) => [deep.key, new Picture(deep.key, sharpness)]));
+  const worlds = new Worlds(sharpness);
+  sky.add(worlds.ways);
   const deeps: Target[] = DEEP.map((deep) => ({
-    key: deep.key, get name() { return t.deep[deep.key][0]; }, at: deep.at, radius: deep.radius, globe: deep.kind === 'hole' ? new Hole() : pictures.get(deep.key)!, deep,
+    key: deep.key, get name() { return t.deep[deep.key][0]; }, at: deep.at, radius: deep.radius, globe: deep.world ? worlds.globe(deep.key) : deep.kind === 'hole' ? new Hole(HOLES.get(deep.key)!) : deep.kind === 'pulsar' ? new Pulsar() : pictures.get(deep.key)!, deep,
   }));
-  const famous = FAMOUS.map((latin) => catalogue.find(latin));
+  /** The star with seven planets, and those. */
+  const system1 = deeps.filter(({ deep }) => deep!.world), host = system1[0];
+  const famous = Object.values(FAMOUS).map((latin) => catalogue.find(latin));
 
   const sun = solar.find((s) => s.body === SUN)!, earth = solar.find((s) => s.body === EARTH)!;
   /** What the row below offers: the part of the sky one is in, until somebody opens another. */
@@ -180,6 +207,10 @@ async function start() {
   const planetFor = new Map(solar.map((s) => [s, solar.find((p) => p.body === planetOf(s.body!))!]));
   /** What it goes around closely: its planet, or a moon of that. */
   const hostFor = new Map(solar.map((s) => [s, solar.find((p) => p.key === s.body!.host) ?? planetFor.get(s)!]));
+  /** What fills the view behind a close-up: the planet of a moon or a spacecraft, and the Sun for the probe that flies through its outer layers. */
+  const backdropOf = (target: Target) => (target.body?.planet ? hostFor.get(target)! : target.key === 'parker' ? sun : null);
+  /** The same where it is before the viewer and not at his back. */
+  const beforeOf = (target: Target) => (target.body?.facing ? null : backdropOf(target));
   const kin = (a: Target, b: Target) => !!a.body && !!b.body && planetFor.get(a) === planetFor.get(b);
   const andromeda = deeps.find((d) => d.key === 'm31')!, virgo = deeps.find((d) => d.key === 'm87')!;
   const [toAndromeda, toVirgo] = [andromeda, virgo].map(({ at }) => CENTER.clone().lerp(at, 0.5));
@@ -265,17 +296,20 @@ async function start() {
 
   /** The picture goes dark, changes unseen, and comes back. */
   let dusk = 0, unseen: (() => void) | null = null;
+  /** Waits in the dark for the ground of another world. */
+  const waits = () => !!site && !site.lost && !site.view?.ready;
   function dip(then: () => void) { if (calm.matches) then(); else unseen = then; }
   function darken(dt: number) {
     const was = dusk;
     if (unseen) {
       dusk = Math.min(1, dusk + dt / 0.45);
       if (dusk === 1) { const then = unseen; unseen = null; then(); }
-    } else if (dusk && !(route && route.wait > 0 && !route.lift)) dusk = Math.max(0, dusk - dt / 0.7);
+    } else if (dusk && !waits() && !(route && route.wait > 0 && !route.lift)) dusk = Math.max(0, dusk - dt / 0.7);
     if (dusk !== was) for (const part of [drawn, pick('#labels')]) part.style.opacity = dusk ? String(1 - ease(dusk)) : '';
   }
 
   function openRoute(craft: Target, moment?: number) {
+    if (site) return leaveSite(() => openRoute(craft, moment));
     if (sizes) return closeSizes(() => openRoute(craft, moment));
     if (flight || swap) { next = { key: '', run: () => openRoute(craft, moment) }; return; }
     if (!isReady(craft.body!)) { const from = focus; void loadFlights().then(() => { if (!route && focus === from) openRoute(craft, moment); }, (error) => { console.warn('flight did not load', error); if (!route && focus === from && isReady(craft.body!)) openRoute(craft, moment); }); return; }
@@ -283,6 +317,8 @@ async function start() {
     route = new Route(craft.body!, () => leaveRoute(() => visit(craft)), sharpness, calm.matches, (then) => dip(() => { then(); if (route && !route.lift && !route.short && !bearing.free) yaw = bearing.yaw; }));
     Object.assign(bearing, { pace: 0, free: false });
     if (!route.near || !route.short) trace.load(route);
+    // It may be opened from a planet that the probe photographed: then nobody has asked for its model yet.
+    if (craft !== focus) craft.globe.face(toward, up, time);
     turnedTo = null;
     spin = 0;
     toldStop = '';
@@ -314,6 +350,8 @@ async function start() {
     if (!route || route.leaving) return;
     showCard(false);
     route.finish(() => {
+      const probe = probeNow().globe;
+      if (probe instanceof Hull) probe.epoch = Infinity;
       route?.close();
       launch = null;
       route = null;
@@ -326,12 +364,24 @@ async function start() {
   const flyby = new Flyby();
   let told: { scene: Closeup; yaw: number; pitch: number; by: { yaw: number; pitch: number }; free: boolean; blow: Vector3 } | null = null;
   const probeNow = () => solar.find((s) => s.body === route!.body)!;
+  /** How far the view of a fly-by comes down from above its plane: the lower, the larger the planet can be with the probe still in the picture. */
+  const LOW = 1.12;
+  /** The first round of a probe that is caught is seen from higher up, so that its long way out shows how long it is. */
+  const ROUND = 0.5;
   /** From where a fly-by is seen best: from above its plane, on the side of the Sun. */
-  function sideOf({ points, planet, at }: Pass) {
-    const out = points[0].clone().cross(points[Math.floor(points.length / 2)]).normalize(), sunward = placeAt(planet, at).normalize().negate(), lit = out.dot(sunward);
+  function sideOf(pass: Pass) {
+    const { points, planet, at, caught } = pass;
+    let low = caught ? ROUND : LOW;
+    const out = points[0].clone().cross(passedAt(pass, at)).normalize(), sunward = placeAt(planet, at).normalize().negate(), lit = out.dot(sunward);
     if (Math.abs(lit) > 0.15 ? lit < 0 : out.y < 0) out.negate();
     const across = sunward.addScaledVector(out, -out.dot(sunward));
-    return across.lengthSq() < 0.01 ? out : out.multiplyScalar(Math.cos(0.7)).addScaledVector(across.normalize(), Math.sin(0.7));
+    if (across.lengthSq() < 0.01) return out;
+    across.normalize();
+    const from = () => out.clone().multiplyScalar(Math.cos(low)).addScaledVector(across, Math.sin(low));
+    // The planet must not stand in front of the engine that is told of, nor of the probe, which is drawn far larger than it is.
+    const hidden = (time: number) => { const way = from(), spot = passedAt(pass, time), deep = spot.dot(way); return deep < 0 && spot.addScaledVector(way, -deep).length() < (planet.radiusKm / AU_KM) * 1.2; };
+    while (caught && low > -0.3 && caught.burn.some(hidden)) low -= 0.02;
+    return from();
   }
   /** Turns the view towards the best side and back again, unless somebody turns it by hand. Returns what is looked at, and from how far. */
   function closeUpOf(route: Route) {
@@ -347,16 +397,22 @@ async function start() {
     if (pointers.size) told.free = true;
     if (!told.free) { yaw = told.yaw + told.by.yaw * route.nearness; pitch = told.pitch + told.by.pitch * route.nearness; yawSpeed = pitchSpeed = 0; }
     probe.thrust = route.thrust;
-    if (!pass) { probe.blow = told.blow; return { target, away: closest(target) * 1.12 }; }
+    if (!pass) { probe.blow = told.blow; return { target, middle: target.at, away: closest(target) * 1.12 }; }
+    // Which side of the planet is bright, and how much of it is seen, belongs to what is told.
+    (target.globe as Globe).sun = { toward: placeAt(pass.planet, route.time).normalize().negate(), share: route.nearness };
     // The engine that lets a planet catch the probe blows ahead.
     probe.blow = route.thrust > 0 ? passedAt(pass, route.time + 60_000).sub(passedAt(pass, route.time - 60_000)).normalize() : null;
-    return { target, away: Math.hypot(target.radius * 3.2, passedAt(pass, route.time).length() * 1.25) / (HALF * Math.min(0.75, (innerWidth / innerHeight) * (layout.phone ? 0.8 : 0.46))) };
+    // The view draws back with the probe, never comes nearer again, and moves on to the middle of the round.
+    const { wide } = route, top = pass.caught?.top, far = top && route.time > top.time ? top.at.length() : passedAt(pass, route.time).length();
+    const middle = top ? target.at.clone().addScaledVector(top.at, (wide * far * 0.5) / top.at.length() / PC_AU) : target.at;
+    return { target, middle, away: Math.hypot(target.radius * 1.9, far * mix(0.85, 0.6, wide)) / (HALF * Math.min(0.75, (innerWidth / innerHeight) * (layout.phone ? 0.8 : 0.46))) };
   }
   /** Distance from which the way so far fits beside the words. */
   const routeAu = () => route!.near ? (route!.near / AU_KM) * Math.exp(route!.zoom) : (route!.reach * Math.exp(route!.zoom)) / (HALF * Math.min(0.75, (innerWidth / innerHeight) * (layout.phone ? 0.8 : 0.46)));
   const tellStop = () => fillSteady(() => {
     const { date, title, about, facts } = route!.words();
-    fillCard(`${probeNow().name} · ${date}`, title, about, facts);
+    const end = route!.stop === route!.keys.length - 1 && endingOf(route!.body.key);
+    fillCard(`${probeNow().name} · ${date}`, title, about, facts, end ? [[t.ui.watchEnd, () => openSite(end)]] : []);
   });
 
   /** The launch in the picture, how far it covers the solar system, and what is left of that. */
@@ -367,15 +423,21 @@ async function start() {
   // The page opens with the middle of the Milky Way behind the Earth.
   let { yaw, pitch } = overStation(), yawSpeed = 0, pitchSpeed = 0;
   /** Among the stars the view is lifted, so that it must turn further down to reach what stands above the pole. */
-  /** Close to the black hole the view stays above its disc: from below, the bent light would seem to turn inside out. */
-  /** The disc around a black hole is never seen from below. */
-  const LEVEL = 0.13;
+  /** The disc around a black hole is never seen from below: this much lower than from where it is met. */
+  const LEVEL = 0.02;
   /** Nobody looks from right above or below, where the view would spin. */
   const STEEPEST = 1.45;
-  const lowest = () => {
-    const near = flight && flight.t > 0.5 ? flight.to : focus;
-    return mix(-STEEPEST - LIFT * smooth(0.05, 0.22, place), LEVEL, near.deep?.kind === 'hole' ? 1 - smooth(0.02, 0.14, place) : 0);
-  };
+  /** From higher above it the disc would only be a flat ring: what makes it worth seeing is how its far side is bent up over the shadow. */
+  const OPEN = 0.5;
+  /** How far the view is lifted to a black hole beyond what the place on the journey lifts it by itself. */
+  const pitchOf = (target: Target, at = rest(target)) => (SHOTS.get(target.key)?.pitch ?? 0) - raise(at);
+  /** How much the view belongs to a black hole, and which. */
+  const atHole = () => { const near = flight && flight.t > 0.5 ? flight.to : focus; return { near, share: near.deep?.kind === 'hole' ? 1 - smooth(0.02, 0.14, Math.abs(place - rest(near))) : 0 }; };
+  const lowest = () => { const { near, share } = atHole(); return mix(-STEEPEST - LIFT * smooth(0.05, 0.22, place), pitchOf(near) - LEVEL, share); };
+  const highest = () => { const { near, share } = atHole(); return mix(STEEPEST, OPEN - raise(rest(near)), share); };
+  /** How much is seen of the model of our galaxy, and of its band as a photograph. The fastest flights pass from one to the other within a single picture, so both take their time. */
+  let galaxyGain = 0, bandGain = 0;
+  const eased = (was: number, to: number, dt: number) => (calm.matches ? to : was + clamp(to - was, -dt / 0.4, dt / 0.4));
   let swap: { from: Target; t: number; ahead: boolean } | null = null;
   let flight: Flight | null = null;
   let tour: { t: number; from: number; to: number; seconds: number; yaw?: [start: number, group: number, end: number] } | null = null;
@@ -413,7 +475,7 @@ async function start() {
   const tellFigure = () => {
     fillSteady(() => {
       const [name, second, about] = t.constellations[figure];
-      fillCard(second, name, about, brightOf(figure));
+      fillCard(second, name, about, brightOf(figure), readOn(figure, () => t.constellations[figure][0]));
     });
     const { name } = before?.focus ?? focus;
     pick('#leave span').textContent = name;
@@ -453,6 +515,7 @@ async function start() {
   /** Where the view was before it turned to the constellations. */
   let before: { focus: Target; place: number; yaw: number; pitch: number } | null = null;
   function setMode(wanted: Mode) {
+    if (site) return leaveSite(() => setMode(wanted));
     if (sizes) return closeSizes(() => setMode(wanted));
     if (route) return leaveRoute(() => setMode(wanted));
     if (flight || swap) { next = { key: '', run: () => setMode(wanted) }; return; }
@@ -481,13 +544,65 @@ async function start() {
     const seen = SEEN[key];
     return seen && { how: t.seen[seen.how ?? 'light'], by: seen.shots.map((shot) => {
       const body = takerOf(shot), taker = body && solar.find((s) => s.body === body);
-      return { name: body ? t.names[body.key] : shot.by, tool: shot.tool, when: spanOf(shot), craft: body?.craft!.file, go: taker && (() => { if (hasRoute(body) && !SITES[body.key]?.near) openRoute(taker, momentOf(shot)); else visit(taker); }) };
+      return { name: body ? t.names[body.key] : shot.by === 'Viking 2' ? t.names.viking1.replace('1', '2') : shot.by, tool: shot.tool, when: spanOf(shot), craft: body?.craft!.file, go: taker && (() => { if (hasRoute(body) && !SITES[body.key]?.near) openRoute(taker, momentOf(shot)); else visit(taker); }) };
     }) };
   }
 
+  /** So many landings fit on the card of a world; where there are more, a button leads to the row with all of them. */
+  const MOST = 3;
   /** The planet or the Sun of what is shown, what belongs to it, and the Earth to compare with, all at one scale. */
   let sizes: { view: Sizes; of: Target[]; open: boolean; then?: () => void } | null = null, sizeGain = 0;
+  /** A place where something came down, watched from the ground there; `lost` if it could not be fetched. */
+  let site: { one: Landing; view: Ground | null; lost: boolean } | null = null;
+  const worldOf = (one: Landing) => solar.find((s) => s.key === (landingOf(one.key) ? one.world : one.key))!;
+  function openSite(one: Landing) {
+    if (sizes) return closeSizes(() => openSite(one));
+    if (route) return leaveRoute(() => openSite(one));
+    if (site?.one === one) return replaySite();
+    if (flight || swap) { next = { key: one.key, run: () => openSite(one) }; return; }
+    if (mode !== 'roam') setMode('roam');
+    const world = worldOf(one);
+    if (world !== focus && !site) { visit(world); next = { key: one.key, run: () => openSite(one) }; return; }
+    note('use', 'landing');
+    tour = null;
+    goal = rest(focus);
+    showCard(false);
+    document.body.classList.add('grounded');
+    dip(() => {
+      site?.view?.dispose();
+      // From the ground of one world to that of another the way is not shown.
+      if (world !== focus) standBy(world);
+      const here: NonNullable<typeof site> = { one, view: null, lost: false };
+      site = here;
+      import('./ground').then(async ({ Ground }) => {
+        if (site !== here) return;
+        here.view = new Ground(one, landingOf(one.key) ? undefined : world.body!.craft!.file);
+        await here.view.build(sharpness);
+        if (calm.matches) here.view.t = here.view.times.end;
+      }).catch((error: unknown) => { console.warn('the ground did not load', error); if (site === here) { here.lost = true; leaveSite(); } });
+      tellSite();
+    });
+  }
+  const replaySite = () => dip(() => site?.view?.replay());
+  const tellSite = () => fillSteady(() => {
+    const { one } = site!, [name, about] = t.landings[one.key], world = worldOf(one), url = landingOf(one.key) ? MODELS[one.figure]?.[1] : world.body!.craft!.source;
+    fillCard(`${t.names[one.world]} · ${siteKind(one)}`, name, about, siteFacts(one), [...(landingOf(one.key) ? readOn(one.key, () => t.landings[one.key][0]) : []), [t.ui[one.arrival === 'burn' ? 'watchBurn' : isCrash(one) ? 'watchCrash' : 'watchLanding'], replaySite], [t.backTo(world.name), () => leaveSite()]], url ? [`${t.ui.model}: NASA`, url] : undefined);
+  });
+  function leaveSite(then?: () => void) {
+    if (!site) return then?.();
+    showCard(false);
+    dip(() => {
+      site?.view?.dispose();
+      site = null;
+      document.body.classList.remove('grounded');
+      blockedAt = -Infinity;
+      if (then) then(); else describe(focus);
+    });
+  }
+  /** Those of a world, for its card. */
+  const sitesOf = (key: string) => LANDINGS.filter(({ world }) => world === key);
   function openSizes(target: Target) {
+    if (site) return leaveSite(() => openSizes(target));
     if (flight || swap || route || sizes) return;
     note('use', 'true-sizes');
     const main = planetFor.get(target)!, moonsOf = (planet: Target) => solar.filter((s) => planetFor.get(s) === planet && s !== planet && !s.body!.craft);
@@ -526,20 +641,19 @@ async function start() {
   const describeNow = ({ body, star, deep }: Target) => {
     if (deep) {
       const [name, about] = t.deep[deep.key];
-      return fillCard([deep.latin === name ? '' : deep.latin, t.ui[deep.kind]].filter(Boolean).join(' · '), name, about, deepFacts(deep), [], [`${deep.kind === 'hole' ? t.ui.photo : t.ui.image}: ${deep.image[0]}`, deep.image[1]]);
+      return fillCard([deep.latin === name ? '' : deep.latin, t.ui[deep.kind]].filter(Boolean).join(' · '), name, about, deepFacts(deep), readOn(deep.key, () => t.deep[deep.key][0]), deep.image && [`${deep.kind === 'hole' ? t.ui.photo : t.ui.image}: ${deep.image[0]}`, deep.image[1]],
+        deep.world ? system1.filter((s) => s.deep !== deep).map((s) => ({ name: s === host ? t.ui.star : s.name.slice(-1), ball: s === host ? '' : `maps/${s.key}`, color: s === host ? HOST.color : undefined, go: () => visit(s) })) : undefined);
     }
     if (body) {
       const { about } = t.bodies[body.key], name = t.names[body.key], image = IMAGES[body.key];
       const kind = t.ui[body.kind ?? 'planet'], { craft } = body;
       const others = solar.filter((s) => (layers.crafts || !s.body!.craft) && (s.body!.host ?? s.body!.planet) === body.key), up = body.host ?? body.planet;
       return fillCard(body.latin === name ? kind : body.latin, name, about, factsOf(body),
-        [...(craft ? [] : [[t.ui.trueSizes, () => openSizes(solar.find((s) => s.body === body)!)] as [string, () => void]]), ...(hasRoute(body) ? [[t.ui.retrace, () => openRoute(solar.find((s) => s.body === body)!)] as [string, () => void]] : []), ...(up ? [[t.flyTo(t.names[up]), () => visit(solar.find((s) => s.key === up)!)] as [string, () => void]] : [])],
-        craft ? craft.source ? [`${t.ui.model}: NASA`, craft.source] : undefined : image && [`${t.ui.image}: ${image[0]}`, image[1]],
-        others.map((s) => ({ name: s.name, ball: s.body!.craft ? `crafts/${s.body!.craft.file}` : `maps/${s.key}`, go: () => visit(s) })), witnessesOf(body.key));
+        [...readOn(body.key, () => t.names[body.key]), ...(craft ? [] : [[t.ui.trueSizes, () => openSizes(solar.find((s) => s.body === body)!)] as [string, () => void]]), ...(hasRoute(body) ? [[t.ui.retrace, () => openRoute(solar.find((s) => s.body === body)!)] as [string, () => void]] : []), ...(craft && endingOf(body.key) ? [[t.ui.watchEnd, () => openSite(endingOf(body.key)!)] as [string, () => void]] : []), ...(sitesOf(body.key).length > MOST ? [[t.ui.landings, () => openPart('landings')] as [string, () => void]] : []), ...(up ? [[t.flyTo(t.names[up]), () => visit(solar.find((s) => s.key === up)!)] as [string, () => void]] : [])],
+        craft ? craft.source ? [`${t.ui.model}: NASA`, craft.source] : undefined : image && [`${body.kind === 'comet' ? t.ui.model : t.ui.image}: ${image[0]}`, image[1]],
+        [...others.map((s) => ({ name: s.name, ball: s.body!.craft ? `crafts/${s.body!.craft.file}` : `maps/${s.key}`, go: () => visit(s) })), ...(sitesOf(body.key).length > MOST ? [] : sitesOf(body.key)).map((one) => ({ name: t.landings[one.key][0], ball: `landers/${one.figure}`, go: () => openSite(one) }))], witnessesOf(body.key));
     }
-    const { lightYears, latin, name, suns, kelvin, size, spectrum } = star!, years = Math.round(lightYears);
-    fillCard(latin, name, t.starAbout(inWords((lightYears / PC_LY) * PC_AU), years, now.getFullYear() - years),
-      t.starFacts(t.suns(suns), (Math.round(kelvin / 100) * 100).toLocaleString('en'), t.suns(size), spectrum));
+    fillCard(star!.latin, star!.name, starAbout(star!), starFacts(star!), readOn(star!.key, () => star!.name));
   };
 
   /** Close over the ground. */
@@ -548,6 +662,7 @@ async function start() {
   const behindSlot = (planet: Target, before: Target): Slot => {
     const own = stageSlot(planet);
     if (before.body!.craft) {
+      if (planet === sun) return layout.phone ? { ...own, radius: 0.3, x: 0.5, y: 0.72 } : { ...own, radius: 0.8, x: 0.8, y: 0.34 };
       // Close above the Earth its edge fills the view from side to side; from farther away it is a ball.
       if (above(before, planet)) return layout.phone ? { ...own, radius: 2.4, x: 0.5, y: -1.9 } : { ...own, radius: 3, x: 0.55, y: -2.75 };
       if (planet === earth) return layout.phone ? { ...own, radius: 0.11, x: 0.6, y: 0.62 } : { ...own, radius: 0.13, x: 0.56, y: 0.6 };
@@ -556,14 +671,20 @@ async function start() {
   };
   const stageSlot = (target: Target): Slot => {
     const aspect = innerWidth / innerHeight;
+    // The star leaves room for its planets behind it.
+    if (target === host) return layout.phone ? { radius: Math.min(0.2, aspect * 0.4), x: 0, y: 0.3, bright: 1 } : { radius: 0.42, x: 0.32, y: -0.12, bright: 1 };
     if (target.body?.craft) return layout.phone ? { radius: Math.min(0.31, aspect * 0.66), x: 0, y: 0.58, bright: 1 } : { radius: Math.min(0.72, aspect * 0.5), x: 0.24, y: 0.1, bright: 1 };
-    if (target.body?.planet) return layout.phone ? { radius: Math.min(0.26, aspect * 0.52), x: -0.36, y: 0.1, bright: 1 } : { radius: Math.min(0.4, aspect * 0.3), x: 0.1, y: -0.24, bright: 1 };
-    if (target.deep) {
-      const hole = target.deep.kind === 'hole';
-      if (layout.phone) return { radius: hole ? 0.12 : Math.min(0.72, aspect * 1.4), x: 0, y: hole ? 0.42 : 0.36, bright: 1 };
-      return { radius: hole ? 0.155 : 1.2, x: hole ? 0.36 : 0.4, y: 0.12, bright: 1 };
+    // One that leaves its planet out of the picture is met like a planet.
+    if (target.body?.planet && !target.body.facing) return layout.phone ? { radius: Math.min(0.26, aspect * 0.52), x: -0.36, y: 0.1, bright: 1 } : { radius: Math.min(0.4, aspect * 0.3), x: 0.1, y: -0.24, bright: 1 };
+    if (target.deep && !target.deep.world) {
+      // As far out as the giants are met, every picture is lifted a little.
+      const hole = SHOTS.get(target.key), sunk = hole && hole.mass > GIANT ? 0.2 : 0;
+      if (layout.phone) return { radius: hole ? Math.min(hole.radius * 0.8, hole.dense ? 1 : aspect * 0.108) : Math.min(0.72, aspect * 1.4), x: 0, y: hole ? 0.42 - sunk : 0.36, bright: 1 };
+      return { radius: hole ? hole.radius : 1.2, x: hole ? 0.36 : 0.4, y: 0.12 - sunk, bright: 1 };
     }
-    const ringed = target.body?.rings ? 1.32 / target.body.rings[1] : 1;
+    if (target.globe instanceof Comet) return layout.phone ? { radius: Math.min(0.42, aspect * 0.7), x: 0, y: 0.34, bright: 1 } : { radius: Math.min(0.82, aspect * 0.5), x: 0.3, y: -0.06, bright: 1 };
+    // The rings reach as far as they do beside its equator, which is wider than its mean size.
+    const ringed = target.body?.rings ? (1.32 / target.body.rings[1]) * (1 - (target.body.flat ?? 0)) ** (1 / 3) : 1;
     // On a phone all of the globe is seen, between what stands above and below.
     if (layout.phone) { const radius = Math.min(0.62, aspect * 0.88); return { radius: radius * ringed, x: 0, y: layout.app ? 0.13 : 0.78 - radius, bright: 1 }; }
     // The globe fills the view and leaves it at the right and below; the words lie on its dark side.
@@ -571,8 +692,10 @@ async function start() {
     return { radius: radius * ringed, x: ringed < 1 ? 0.34 : 0.46, y: ringed < 1 ? 0.06 : 0.82 - radius, bright: 1 };
   };
   const nearest = (target: Target) => target.radius / Math.sin(Math.atan(stageSlot(target).radius * HALF));
-  /** Many light-years across: its close-up lies far along the journey, which then starts as it does from the Earth. */
-  const vast = (target: Target) => !!target.deep && target.deep.kind !== 'hole';
+  /** Larger than what the planets go around in: its close-up lies far along the journey, which then starts as it does from the Earth. */
+  const vast = (target: Target) => !!target.deep && !target.deep.world && (!isDrawn(target.deep) || SHOTS.get(target.key)!.mass > GIANT);
+  /** So many Suns in a black hole make it as wide as the ways of the planets. */
+  const GIANT = 1e9;
   const closest = (target: Target): number => (vast(target) ? nearest(earth) : nearest(target));
   /** Where on the journey a target fills the view. */
   const rest = (target: Target) => (vast(target) ? placeOf(nearest(target), closest(target)) : 0);
@@ -584,6 +707,7 @@ async function start() {
     radius: Math.exp(mix(Math.log(a.radius), Math.log(b.radius), t)), x: mix(a.x ?? 0, b.x ?? 0, t), y: mix(a.y, b.y, t), bright: mix(a.bright, b.bright, t),
   });
   function visit(target: Target, end = rest(target), keep = false) {
+    if (site) return leaveSite(() => visit(target, end, keep));
     if (route && !keep) return leaveRoute(() => visit(target, end));
     if (sizes) return closeSizes(() => visit(target, end));
     if (!keep && !flight && !swap && mode !== 'roam') {
@@ -606,11 +730,13 @@ async function start() {
     const via = [focus, target].map((s) => hostFor.get(s)).find((host) => host?.body!.planet && host !== focus && host !== target);
     if (via && !keep && kin(focus, target)) { visit(via); next = { key: target.key, run: () => visit(target) }; return; }
     touch();
-    if (target.body?.planet) { circling.halt(); aim = rising(target); }
+    if (backdropOf(target)) { circling.halt(); aim = rising(target); }
     else if (above(focus, target)) aim = null;
     else if (target === earth && !keep && !layers.stars) aim = overStation();
     else if ((focus.body?.planet || target.body?.craft) && mode === 'roam') aim = { yaw, pitch: 0.16 };
     if (target.body?.rings) aim = overRings(target);
+    if (target.deep?.world) aim = Worlds.shotOf(target.key);
+    if (target.globe instanceof Comet) aim = Comet.shotOf(target.at);
     if (!keep && end === rest(target) && (kin(focus, target) || (direct(focus) && direct(target) && !(place < 0.04 && focus.body && target.body)))) return glideTo(target);
     target.globe.face(aim ? directionOf(aim.yaw, aim.pitch) : toward, up, time);
     if (place < 0.04 && focus.body && target.body && !end && !kin(focus, target)) {
@@ -630,40 +756,52 @@ async function start() {
     const peak = near ? 0 : Math.max(placeOf(away * 1.5, scale), 0.03);
     const way: Flight = {
       from: focus, to: target, t: 0, start: place, end, away, hump: Math.max(0, peak - Math.max(place, end)),
-      seconds: calm.matches ? 0.01 : 3 + 3 * Math.max(peak, place), top: { t: 0, au: 0 },
+      seconds: calm.matches ? 0.01 : (3 + 3 * Math.max(peak, place)) * (focus.deep && target.deep ? 0.8 : 1), top: { t: 0, au: 0 },
     };
     for (let t = 0; t <= 1; t += 0.01) { const { au } = courseOf(way, t); if (au > way.top.au) way.top = { t, au }; }
     flight = way;
     // Beside a spacecraft a planet fills the sky: the view turns with the flight, most of it from high up.
-    if (aim && (focus.body?.craft || target.body?.craft)) {
+    if (aim && (focus.body?.craft || target.body?.craft || target.deep?.world)) {
       flight.turn = { yaw, pitch, by: { yaw: Math.atan2(Math.sin(aim.yaw - yaw), Math.cos(aim.yaw - yaw)), pitch: clamp(aim.pitch, lowest(), STEEPEST) - pitch } };
       aim = null;
     }
+    if (SHOTS.has(target.key)) flight.turn = { yaw, pitch, by: { yaw: 0, pitch: pitchOf(target, end) - pitch } };
     showCard(false);
     if (!keep) setTimeout(() => { if (!route) describe(target); }, 320);
   }
 
-  /** Where the space station is seen at this moment, over the left half of the Earth. */
+  /** Where the space station is seen at this moment, over the left half of the Earth. Never from the south, where at night there is little but dark sea. */
   function overStation() {
     const from = solar.find((s) => s.key === 'iss')!.at.clone().sub(earth.at).normalize();
-    return { yaw: Math.atan2(from.x, from.z) + 0.55, pitch: clamp(Math.asin(from.y) - 0.3, -0.25, 0.55) };
+    return { yaw: Math.atan2(from.x, from.z) + 0.55, pitch: clamp(Math.asin(from.y) - 0.3, 0.2, 0.55) };
   }
   const directionOf = (yaw: number, lift: number) => new Vector3(Math.cos(lift) * Math.sin(yaw), Math.sin(lift), Math.cos(lift) * Math.cos(yaw));
-  /** The nearest view from which the rings lie open instead of being a line. */
+  /** The nearest view from which the rings lie open instead of being a line, and beside the words fall away under them. */
   function overRings(target: Target) {
     const axis = (target.globe as Globe).axis, high = 0.16;
+    const inTheWay = (at: number) => !layout.phone && directionOf(at + Math.PI / 2, 0).dot(axis) > -0.38;
     let turn = 0;
-    while (turn < Math.PI && directionOf(yaw + turn, high).dot(axis) < 0.24) turn = turn > 0 ? -turn : 0.05 - turn;
+    while (turn < Math.PI && (directionOf(yaw + turn, high).dot(axis) < 0.24 || inTheWay(yaw + turn))) turn = turn > 0 ? -turn : 0.05 - turn;
     return { yaw: yaw + turn, pitch: high };
   }
-  /** The view of a moon in which its planet stands at its place behind it. */
+  /** The view of a moon in which its planet stands at its place behind it, or at the back of the viewer. */
   function rising(moon: Target): { yaw: number; pitch: number } {
-    const planet = hostFor.get(moon)!, way = planet.at.clone().sub(moon.at), slot = stageSlot(moon), behind = behindSlot(planet, moon);
+    const planet = backdropOf(moon)!, way = planet.at.clone().sub(moon.at), slot = stageSlot(moon), behind = behindSlot(planet, moon);
+    if (moon.body!.facing) { way.normalize(); return { yaw: Math.atan2(way.x, way.z), pitch: clamp(Math.asin(way.y), -STEEPEST, STEEPEST) }; }
     // How far the planet stands to the right of the moon and above it, seen under a distance of 1.
     const right = (behind.x! - slot.x!) * (innerWidth / innerHeight) * HALF, above = (behind.y - slot.y) * HALF;
     way.normalize();
     const level = Math.asin(clamp((way.y * Math.hypot(1, right, above)) / Math.hypot(1, above), -1)) - Math.atan(above);
     return { yaw: Math.atan2(-way.x, -way.z) + Math.atan2(right, Math.cos(level) - above * Math.sin(level)), pitch: clamp(-level, -STEEPEST, STEEPEST) };
+  }
+
+  /** At rest beside a body at once, without a way there. */
+  function standBy(target: Target) {
+    focus = target;
+    place = goal = rest(focus);
+    aim = null;
+    if (backdropOf(focus)) ({ yaw, pitch } = rising(focus)); else if (focus.body?.rings) ({ yaw, pitch } = overRings(focus)); else if (focus.deep?.world) ({ yaw, pitch } = Worlds.shotOf(focus.key)); else if (focus.globe instanceof Comet) ({ yaw, pitch } = Comet.shotOf(focus.at)); else pitch = SHOTS.has(focus.key) ? pitchOf(focus) : 0.16;
+    focus.globe.face(directionOf(yaw, pitch), new Vector3(0, 1, 0), 0);
   }
 
   /** Small enough, and within the reach of the stars, to be flown to in one line; to a galaxy the way leads out of ours. */
@@ -680,15 +818,19 @@ async function start() {
 
   /** The camera flies straight over to another body. */
   function glideTo(target: Target) {
-    const hub = hostFor.get(focus) === target ? target : kin(focus, target) ? hostFor.get(target)! : null, end = rest(target), eye = centre.clone().addScaledVector(toward, distancePc);
+    const hub = hostFor.get(focus) === target ? target : kin(focus, target) ? hostFor.get(target)! : null, end = rest(target), eye = centre.clone().addScaledVector(toward, distancePc), own = toward.clone().multiplyScalar(distancePc).sub(offset(focus.at, new Vector3()));
     // A planet is met from the side that the camera comes from.
-    const from = eye.clone().sub(target.at).normalize(), course = aim && target !== hub ? aim : { yaw: Math.atan2(from.x, from.z), pitch: clamp(Math.asin(from.y) - raise(end), target.deep?.kind === 'hole' ? LEVEL : -0.7, 0.7) };
+    const from = eye.clone().sub(target.at).normalize(), course = aim && target !== hub ? aim : { yaw: Math.atan2(from.x, from.z), pitch: clamp(Math.asin(from.y) - raise(end), -0.7, 0.7) };
+    // A black hole is met from low above its disc, wherever the camera comes from.
+    if (SHOTS.has(target.key)) course.pitch = pitchOf(target, end);
     const side = directionOf(course.yaw, course.pitch + raise(end));
     if (target !== hub) target.globe.face(side, up, time);
-    const start = { at: focus.at, size: focus.radius / PC_AU, eye: eye.sub(focus.at), turn: facing(toward, up) }, finish = { at: target.at, size: target.radius / PC_AU, eye: side.clone().multiplyScalar(distanceAt(end, closest(target)) / PC_AU), turn: facing(side) };
+    const start = { at: focus.at, size: focus.radius / PC_AU, eye: own, turn: facing(toward, up) }, finish = { at: target.at, size: target.radius / PC_AU, eye: side.clone().multiplyScalar(distanceAt(end, closest(target)) / PC_AU), turn: facing(side) };
     // Only between a planet and what circles close above it does the camera really fly.
-    const low = !!hub && (focus === hub ? above(target, hub) : target === hub && above(focus, hub));
-    const glide = !hub || low ? new Glide(start, finish, hub?.at) : new Relay(start, finish, focus === hub ? 'from' : target === hub ? 'to' : null);
+    // Or where the viewer stands between the two at one end of the way.
+    const between = !!hub && [focus, target].some((s) => s.body!.facing) && ![focus, target].some((s) => s.body!.craft);
+    const low = between || (!!hub && (focus === hub ? above(target, hub) : target === hub && above(focus, hub)));
+    const glide = !hub && (SHOTS.has(focus.key) || SHOTS.has(target.key)) ? new Dive(start, finish) : !hub || low ? new Glide(start, finish, hub?.at, !!focus.deep && !!target.deep) : new Relay(start, finish, focus === hub ? 'from' : target === hub ? 'to' : null);
     flight = {
       from: focus, to: target, t: 0, seconds: calm.matches ? 0.01 : glide.seconds, start: place, end, hump: 0, away: 0, top: { t: 0, au: 0 },
       glide: Object.assign(glide, { ...course, hold: { ...held }, behind: hub && glide instanceof Relay ? seenNow(hub) : undefined }),
@@ -713,6 +855,7 @@ async function start() {
 
   const step = (by: number) => {
     if (route) return route.step(by);
+    if (site) { const next = LANDINGS[LANDINGS.findIndex((one) => one === site!.one) + by]; if (next && landingOf(site.one.key)) openSite(next); return; }
     if (mode === 'roam' && focus.body?.craft) { const next = crafts[crafts.indexOf(focus) + by]; if (next) visit(next); return; }
     if (mode === 'stars') { const next = CONSTELLATIONS[CONSTELLATIONS.findIndex((c) => c.key === figure) + by]; if (next) face(next.key); return; }
     if (focus.body) { let i = solar.indexOf(focus) + by; while (solar[i]?.body!.minor) i += by; if (solar[i]) visit(solar[i]); }
@@ -724,8 +867,9 @@ async function start() {
   const pointers = new Map<number, { x: number; y: number }>();
   let travelled = 0, spread = 0, tilt: number | null = null;
   function turnBy(sideways: number, upwards: number) {
+    if (site) { if (site.view) { site.view.swing.yaw += sideways; site.view.swing.pitch = clamp(site.view.swing.pitch + upwards, -0.4, 1.1); } return; }
     if (route?.lift && launch) { launch.swing.yaw += sideways; launch.swing.pitch = clamp(launch.swing.pitch + upwards, -0.9, 1.2); return; }
-    yaw += sideways; pitch = clamp(pitch + upwards, lowest(), STEEPEST);
+    yaw += sideways; pitch = clamp(pitch + upwards, lowest(), highest());
     aim = null;
   }
   /** How far a pinch leads, for the logarithm of its spread, and one step of a wheel or of two fingers on a trackpad. */
@@ -809,6 +953,7 @@ async function start() {
     focus.globe.hold(...onScreen(x, y));
   }
   function zoom(by: number) {
+    if (site) { if (site.view) site.view.zoomed = clamp(site.view.zoomed * Math.exp(by * 10), 0.45, 3); touch(); return; }
     if (flight || swap) return;
     if (sizes) return closeSizes();
     if (route) { route.wanted = clamp(route.wanted + by * 10, -2.4, 1); touch(); return; }
@@ -861,7 +1006,7 @@ async function start() {
     else if (e.key === '-') zoom(0.05);
     else if (e.key === '=' || e.key === '+') zoom(-0.05);
     else if (e.key === 'f') toggleFull();
-    else if (e.key === 'Escape') { if (sizes) closeSizes(); else if (route) pick('#route .leave').click(); else if (sidebar.page) sidebar.turn(false); else { tour = null; goal = home(); } }
+    else if (e.key === 'Escape') { if (site) leaveSite(); else if (sizes) closeSizes(); else if (route) pick('#route .leave').click(); else if (sidebar.page) sidebar.turn(false); else { tour = null; goal = home(); } }
     else return;
     e.preventDefault();
   });
@@ -875,7 +1020,6 @@ async function start() {
   pick('#layers .look').onclick = () => { setMode('stars'); sidebar.yield(); };
   for (const button of document.querySelectorAll<HTMLElement>('#parts button')) button.onclick = () => openPart(button.dataset.part as Part);
   tellLayers();
-  for (const button of document.querySelectorAll<HTMLElement>('#parts button')) hold(button, () => t.ui[button.dataset.t as 'planets']);
   hold(pick('#tour'), () => [t.ui.stop, t.ui.flyOut, t.ui.allTheWay, t.ui.toEarth]);
   /** The nearer one of the two views in which our galaxy and another stand side by side instead of one behind the other. */
   function sideOn(other: Target, frame: Quaternion, from: number) {
@@ -884,6 +1028,7 @@ async function start() {
   }
   pick('#leave').onclick = () => setMode('roam');
   pick('#tour').onclick = () => {
+    if (site) return leaveSite(() => pick('#tour').click());
     if (flight || swap) return;
     if (sizes) return closeSizes(() => pick('#tour').click());
     touch();
@@ -891,7 +1036,8 @@ async function start() {
     const out = outward();
     const to = out ? (mode === 'stars' ? placeOf(figures.middle(figure).length() * 2.3 * PC_AU, closest(focus)) : END) : home();
     if (!out && mode === 'stars') face(figure);
-    const seconds = calm.matches ? 0.01 : mode === 'stars' ? (out ? 14 : 6) : out ? 28 * (END - place) : 11;
+    // Around a black hole there is nothing near to pass on the way out, so it is over sooner.
+    const seconds = calm.matches ? 0.01 : mode === 'stars' ? (out ? 14 : 6) : out ? (isDrawn(focus.deep) ? 15 : 28) * (END - place) : 11;
     tour = { t: 0, from: place, to, seconds };
     note('use', 'journey');
     // The journey ends with our galaxy and the cluster side by side instead of one behind the other.
@@ -903,8 +1049,16 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   // --- finding things on the screen ---
   const view = new Matrix4(), centre = new Vector3(), spot = new Vector4();
   let distancePc = 1;
+  /** What the camera is close to, and the middle of the view as seen from it, with more digits than two places far from the Sun have between them. */
+  let anchor: Vector3 | null = null;
+  const fromAnchor = new Vector3();
+  /** From the middle of the view to a place, in parsecs. */
+  const offset = (at: Vector3, into: Vector3) => (at === anchor ? into.copy(fromAnchor).negate() : into.copy(at).sub(centre));
+  /** A place as the camera sees it: `w` is how far ahead it is, 1 being the middle of the view. */
+  const placed = (at: Vector3) => { const { x, y, z } = offset(at, way); return spot.set(x / distancePc, y / distancePc, z / distancePc, 1).applyMatrix4(view); };
+  const way = new Vector3();
   const project = (at: Vector3): { x: number; y: number } | null => {
-    spot.set((at.x - centre.x) / distancePc, (at.y - centre.y) / distancePc, (at.z - centre.z) / distancePc, 1).applyMatrix4(view);
+    placed(at);
     if (spot.w <= 0) return null;
     return { x: (spot.x / spot.w + 1) * 0.5 * innerWidth, y: (1 - spot.y / spot.w) * 0.5 * innerHeight };
   };
@@ -958,13 +1112,14 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     for (const target of deeps) {
       const size = far.get(target.key), at = size && project(target.at);
       if (!size || !at || (target === focus && left < 0.5)) continue;
-      const d = Math.hypot(at.x - x, at.y - y) / Math.max(size * 0.6, coarse.matches ? 24 : 14);
+      const d = Math.hypot(at.x - x, at.y - y) / Math.max(size * (target.deep!.world ? 1 : 0.6), coarse.matches ? 24 : 14);
       if (d < gap) { gap = d; best = target; }
     }
     return best;
   }
 
   function press(x: number, y: number) {
+    if (site) return;
     if (sizes) return sizes.view.at(x, y)?.go();
     // What lights up under the pointer can be pressed.
     if (mode === 'stars' && !starsOpen()) return sidebar.turn(false);
@@ -1000,39 +1155,42 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   };
 
   /** Pixels for each point of the screen; fewer where the graphics card cannot keep up. */
-  let share = 1;
-  const pace = new Pace((next) => { share = next; resize(); });
+  const pace = new Pace((next) => { share = next; resize(); }, coarse.matches);
+  let share = pace.first;
   function resize() {
     const ratio = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, 2) * share);
     renderer.setPixelRatio(ratio);
+    // On a large screen the picture is worth more than the last bit of smoothness.
+    if (coarse.matches) Hole.thrift = Pulsar.thrift = Comet.thrift = Math.min(1, share ** 2);
     renderer.setSize(innerWidth, innerHeight, false);
+    edges?.resize(drawn.width, drawn.height);
     galaxy.resize(innerWidth * ratio, innerHeight * ratio);
-    camera.aspect = near.aspect = innerWidth / innerHeight;
+    camera.aspect = near.aspect = lent.aspect = innerWidth / innerHeight;
     pixel.value = figures.pixel.value = ratio;
     starMaterial.uniforms.uPixel.value = ratio;
   }
   addEventListener('resize', () => { const fits = goal === fitted && mode !== 'roam'; measure(); resize(); if (fits) goal = home(); });
   resize();
   // An address may name another place than the Earth; the page then opens there.
-  const opening = [...solar, ...deeps].find(({ key }) => key === asked), sign = asked && !opening ? asked : null;
-  if (opening && opening !== earth) {
-    focus = opening;
-    place = goal = rest(focus);
-    if (focus.body?.planet) ({ yaw, pitch } = rising(focus)); else if (focus.body?.rings) ({ yaw, pitch } = overRings(focus)); else pitch = 0.16;
-    focus.globe.face(directionOf(yaw, pitch), new Vector3(0, 1, 0), 0);
-  }
+  const bright = famous.find(({ key }) => key === asked), landing = landingOf(asked), opening = bright ? asTarget(bright) : [...solar, ...deeps].find(({ key }) => key === (landing?.world ?? asked)), sign = asked && !opening ? asked : null;
+  if (opening && opening !== earth) standBy(opening);
   if (!sign) describe(focus);
   showMode(mode);
   if (sign) gaze(sign);
+  if (landing) openSite(landing);
 
   const tongue = pick('#tongue div');
   tongue.append(...LANGUAGES.map(([code, name]) => {
-    const button = Object.assign(document.createElement('button'), { textContent: name, lang: code, onclick: () => speak(code) });
-    button.ariaPressed = String(code === language);
-    onLanguage(() => { button.ariaPressed = String(code === language); });
-    return button;
+    // Search engines follow links and press no buttons; inside an app there are no addresses.
+    const word = Object.assign(document.createElement(linkIn(code) ? 'a' : 'button'), { textContent: name, lang: code });
+    word.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); speak(code); };
+    if (word instanceof HTMLAnchorElement) { word.hreflang = code; onPlace(() => { word.href = linkIn(code)!; }); }
+    const mark = () => { word.ariaCurrent = String(code === language); };
+    mark();
+    onLanguage(mark);
+    return word;
   }));
-  const underline = underlined(tongue, '[aria-pressed=true]');
+  const underline = underlined(tongue, '[aria-current=true]');
   onLanguage(underline);
   onLanguage(() => {
     if (route) { route.rule(); toldStop = ''; } else if (mode === 'stars') tellFigure(); else describe(flight?.to ?? focus);
@@ -1044,7 +1202,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
   /** Seen from far enough out, the galaxy's centre becomes the middle of the view; not while something else fills it. */
   const pullOf = (target: Target) => {
-    if (!vast(target)) return 1;
+    if (!vast(target)) return HOMES[target.key] || elsewhere(target.deep) ? smooth(0.7, 1.1, place) : 1;
     if (!isRemote(target.deep!)) return smooth(rest(target), 1, place);
     // Another galaxy stays in the middle until its distance from ours fits into the view.
     const apart = target.at.distanceTo(CENTER);
@@ -1053,13 +1211,13 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
   /** For those who asked their system for less motion the sky stands still: milliseconds between two pictures of it, and after the last touch before it does. */
   const STANDING = 250, CALM_AFTER = 2_500;
-  /** On a battery the slow turning alone gets sixty pictures a second: it moves by less than a point in each, and twice as many only cost power. */
-  const DRIFTING = 1000 / 60;
+  /** On a battery the slow turning alone gets thirty pictures a second: the sky moves by less than a point in each, and more of them only make the device hot. */
+  const DRIFTING = 1000 / 30;
   const pauseOf = (busy: boolean) => (busy ? 0 : calm.matches ? STANDING : coarse.matches ? DRIFTING : 0);
   let touchedAt = performance.now(), was = false;
   for (const kind of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'input', 'click', 'resize', 'focus']) addEventListener(kind, () => { touchedAt = performance.now(); }, { capture: true, passive: true });
   /** Whether more moves than the slow turning of the sky. A touch counts from the very next picture on. */
-  const lively = () => !!flight || !!tour || !!swap || !!next || (!!sizes && sizeGain < 1) || !!route?.moving || pointers.size > 0 || goal !== place
+  const lively = () => !!flight || !!tour || !!swap || !!next || (!!sizes && sizeGain < 1) || !!site?.view?.moving || waits() || !!route?.moving || pointers.size > 0 || goal !== place
     || performance.now() - touchedAt < CALM_AFTER;
 
   /** The distance as a place on the journey from a planet. A spacecraft is so small that its own journey says little about the planets around it. */
@@ -1072,6 +1230,8 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
   /** While the picture of what is in view is on its way, a small world goes round where it will stand. After a while without an answer it no longer promises one. */
   let awaited: number | null = 0;
+  /** What was shown in the last picture, if all of that was there. */
+  let complete: Model | null = null;
   function expect(waiting: boolean) {
     if (waiting === (awaited !== null) && (awaited === null || last - awaited < 20_000)) return;
     awaited = waiting ? awaited ?? last : null;
@@ -1088,13 +1248,16 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     // Behind a page of the phone's nobody sees it.
     if (document.documentElement.classList.contains('covered') || stamp - last < pause - 4) { requestAnimationFrame(tick); return; }
     if (!pause && was) pace.beat(stamp - last);
+    else if (pause === DRIFTING && !was) pace.beat(stamp - last, DRIFTING);
     was = !pause;
     const dt = Math.min(0.05, (stamp - last) / 1000);
     last = stamp;
     if (!calm.matches) time += dt;
+    edges?.begin();
     Globe.prepare(renderer);
     Hull.prepare(renderer);
     route?.prepare(renderer);
+    site?.view?.prepare(renderer);
     darken(dt);
     stepSizes(dt);
 
@@ -1152,7 +1315,9 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
       if (route) {
         if (!route.near) {
           setTime(route.time);
-          solar.find((s) => s.body === route!.body)!.at.copy(route.at).divideScalar(PC_AU);
+          const { at, globe } = probeNow();
+          at.copy(route.at).divideScalar(PC_AU);
+          if (globe instanceof Hull) globe.epoch = route.time;
           trace.follow(route.time, holdOf(route, dt));
           drift.copy(middleOf(route.at, route.zoom).divideScalar(PC_AU));
         } else if (!route.short) {
@@ -1197,16 +1362,18 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
       routeGain *= Math.exp(-dt * 4);
       lookAt.add(drift);
     }
+    // Beside the star its planets go around, faster for whoever sees all of their ways; beside one of them everything waits.
+    worlds.step(dt, focus === host && !flight && !calm.matches ? mix(0.04, 0.16, smooth(Math.log(0.01), Math.log(0.12), Math.log(distancePc * PC_AU))) : 0, !!amongWorlds());
     if (flight || tour || route) placeSpeed = 0;
     if (!aim) aimSpeed.yaw = aimSpeed.pitch = 0;
     if (!pointers.size) {
       // The speeds are those of one picture at sixty a second.
-      yaw += yawSpeed * dt * 60; pitch = clamp(pitch + pitchSpeed * dt * 60, lowest(), STEEPEST);
+      yaw += yawSpeed * dt * 60; pitch = clamp(pitch + pitchSpeed * dt * 60, lowest(), highest());
       const slow = Math.exp(-dt * 3.5);
       yawSpeed *= slow; pitchSpeed *= slow;
       if (!calm.matches && place > 0.12 && left > 0.5 && (mode !== 'stars' || place > 0.45)) yaw += dt * 0.012;
       if (aim) {
-        const far = Math.atan2(Math.sin(aim.yaw - yaw), Math.cos(aim.yaw - yaw)), high = clamp(aim.pitch, lowest(), STEEPEST) - pitch;
+        const far = Math.atan2(Math.sin(aim.yaw - yaw), Math.cos(aim.yaw - yaw)), high = clamp(aim.pitch, lowest(), highest()) - pitch;
         if (calm.matches) { yaw += far; pitch += high; } else {
           aimSpeed.yaw += (far * 25 - aimSpeed.yaw * 10) * dt;
           aimSpeed.pitch += (high * 25 - aimSpeed.pitch * 10) * dt;
@@ -1217,7 +1384,13 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
     // A narrow screen has to stand farther back to see the whole galaxy.
     const back = mix(1, Math.max(1, 1.15 / camera.aspect), smooth(0.8, 1, place) * pull);
-    let au = gliding ? Math.min(gliding.away, INSIDE) * PC_AU : distanceAt(place, closeAu) * back;
+    const rests = mode === 'roam' && !flight && !swap && !tour && !route && !site && !sizes && !pointers.size && !calm.matches && goal === place && Math.abs(place - rest(focus)) < 0.002;
+    crane += ((rests ? 1 : 0) - crane) * (1 - Math.exp(-dt * (rests ? 0.5 : 5)));
+    craned = crane < 0.001 ? 0 : craned + dt * crane;
+    // What can be looked at part by part keeps its distance.
+    const still = focus.deep?.world ? 0.4 : 1;
+    const push = 1 - (focus.body?.craft?.fine ? 0 : 0.035) * crane * (1 - Math.cos(craned * 0.14));
+    let au = gliding ? Math.min(gliding.away, INSIDE) * PC_AU : distanceAt(place, closeAu) * back * push;
     if (route?.lift) launch = route.lift;
     if (launch) {
       if (dusk === 1 && route?.lift) liftGain = 1;
@@ -1232,14 +1405,15 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     }
     const nearness = route?.nearness ?? 0;
     if (nearness > 0) {
-      const { target, away } = closeUpOf(route!), nearer = Math.exp(mix(Math.log(au), Math.log(Math.min(au, away)), nearness));
-      lookAt.sub(target.at).multiplyScalar((nearer / au) ** 1.6).add(target.at);
+      const { target, middle, away } = closeUpOf(route!), nearer = Math.exp(mix(Math.log(au), Math.log(Math.min(au, away)), nearness));
+      lookAt.sub(middle).multiplyScalar((nearer / au) ** 1.6).add(middle);
       au = nearer;
       shown = target;
       place = placeOf(au, closest(sun));
     } else if (told) {
       const hull = solar.find((s) => s.key === told!.scene.key)?.globe;
       if (hull instanceof Hull) { hull.thrust = 0; hull.blow = null; }
+      for (const { globe } of solar) if (globe instanceof Globe) globe.sun = null;
       told = null;
     }
     distancePc = au / PC_AU;
@@ -1260,13 +1434,16 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     middle.lerpVectors(CENTER, toAndromeda, clamp((lightYears - GALAXY) / (NEIGHBOURS - GALAXY))).lerp(toVirgo, clamp((lightYears - NEIGHBOURS) / (REALM - NEIGHBOURS)));
     lookAt.lerp(middle, pull * Math.min(1, lightYears / GALAXY) ** 1.6);
     centre.copy(lookAt);
-    const lift = clamp(pitch + raise(place), -1.5, 1.5);
-    toward.set(Math.cos(lift) * Math.sin(yaw), Math.sin(lift), Math.cos(lift) * Math.cos(yaw)).applyQuaternion(frame);
+    anchor = null;
+    // Only upwards: from below, the disc of a black hole would seem to turn inside out.
+    const lift = clamp(pitch + raise(place) + 0.015 * still * crane * (1 - Math.cos(craned * 0.17)), -1.5, 1.5), side = yaw + 0.036 * still * crane * Math.sin(craned * 0.21);
+    toward.set(Math.cos(lift) * Math.sin(side), Math.sin(lift), Math.cos(lift) * Math.cos(side)).applyQuaternion(frame);
     up.set(0, 1, 0).applyQuaternion(frame);
     if (gliding) {
       toward.set(0, 0, 1).applyQuaternion(gliding.turn);
       up.set(0, 1, 0).applyQuaternion(gliding.turn);
       centre.copy(gliding.eye).addScaledVector(toward, -distancePc);
+      if (gliding instanceof Dive) { anchor = gliding.anchor; fromAnchor.copy(gliding.beside).addScaledVector(toward, -distancePc); }
     }
     launch?.aim(toward, up, ease(liftGain));
     if (launch?.stays && route?.lift && liftGain === 1) { yaw = Math.atan2(toward.x, toward.z); pitch = Math.asin(clamp(toward.y, -1, 1)) - raise(place); yawSpeed = pitchSpeed = 0; }
@@ -1274,7 +1451,9 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     else if (launch && route?.lift && launch.t > 15) { yaw += apartFrom(launch.bearing) * (liftGain === 1 ? 1 : 1 - Math.exp(-dt * 7)); yawSpeed = 0; }
     veil = launch ? Math.max(1 - liftGain, launch.reveal) : 1;
     level = levelOf(au, shown);
-    expect(mode === 'roam' && place < 0.3 && !shown.globe.ready);
+    const there = shown.globe.ready;
+    // The first picture of a place only counts once nothing is left out of it.
+    expect(site ? waits() || (!!card && awaited !== null && card.partial) : mode === 'roam' && place < 0.3 && (!there || (!!card && awaited !== null && complete !== shown.globe)));
     const inSky = figureGain * smooth(0.3, 0.36, place) * (1 - smooth(0.4, 0.46, place));
     // On a flight the next target already comes in at the place where it will stay, instead of by way of the middle.
     // Whoever comes nearer than the close-up brings the body to the middle.
@@ -1311,11 +1490,16 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     // The naked-eye limit near home; exposure opens up as the crowd gets farther away.
     const uniforms = starMaterial.uniforms;
     uniforms.uDistance.value = distancePc;
-    uniforms.uLimit.value = 6.3 + Math.max(0, 5 * Math.log10(distancePc / 22)) * 0.6;
+    uniforms.uLimit.value = 6.3 + Math.max(0, 5 * Math.log10(distancePc / 22)) * 0.6 + 1.1 * starGain;
     uniforms.uGain.value = mix(0.34, 1, out) * (1 - smooth(Math.log(4_000), Math.log(32_000), Math.log(lightYears)));
     uniforms.uNear.value = Math.exp(mix(Math.log(45), Math.log(4), smooth(Math.log(50), Math.log(1_800), Math.log(lightYears))));
     if (!route) spin = 0;
     uniforms.uGain.value *= (1 - 0.8 * spin) * mix(1, 0.32, smooth(0.4, 0.52, place) * starGain);
+    // All hundred thousand surround the Sun: whoever flies past sees them as a cloud, which must not turn into a white wall.
+    if (flight && (flight.from.deep || flight.to.deep)) {
+      const under = smooth(0, 0.12, flight.t) * (1 - smooth(0.88, 1, flight.t)), sunward = spot3.copy(centre).addScaledVector(toward, distancePc).length();
+      uniforms.uGain.value *= 1 - 0.985 * under * smooth(Math.log(12), Math.log(350), Math.log(Math.max(1, sunward)));
+    }
     figures.gain.value = figureGain * smooth(0.02, 0.05, place + 0.05 * (1 - starGain)) * (1 - smooth(0.72, 0.84, place));
     figures.lines.visible = figures.gain.value > 0.003;
     // From far outside all hundred thousand would be drawn onto the same few pixels, too faint to see.
@@ -1324,8 +1508,32 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     starField.scale.setScalar(1 / distancePc);
     // Too small to see, or far out of the view, it need not be drawn; a point of light then stands for it.
     const drawn = centre.distanceTo(CENTER) < distancePc * 60 ? 1 - smooth(Math.log(2e7), Math.log(4e7), Math.log(lightYears)) : 0;
-    galaxy.update(centre, distancePc, smooth(Math.log(4_500), Math.log(42_000), Math.log(lightYears)) * drawn, innerHeight * pixel.value);
-    nearby.update(centre, distancePc, smooth(1.02, 1.16, place) * (1 - starGain));
+    const pixels = innerHeight * pixel.value, eye = spot3.copy(centre).addScaledVector(toward, distancePc);
+    // Halfway between two of the deep sky there is nothing near, so whatever is far away shows sooner than it does at rest.
+    halfway = flight?.from.deep && flight.to.deep ? smooth(0.04, 0.2, flight.t) * (1 - smooth(0.6, 0.92, flight.t)) : 0;
+    // The same is true on the way between a black hole and a planet.
+    const amid = halfway || (flight && gliding instanceof Dive ? smooth(0.04, 0.2, flight.t) * (1 - smooth(0.6, 0.92, flight.t)) : 0);
+    if (amid && gliding && !(gliding instanceof Relay)) {
+      // The galaxy is all around the camera then, unless the way is short or so near the Sun that the band is there.
+      // The eye gets used to the light near its middle, and more so where the whole disc is seen from its edge.
+      const far = smooth(Math.log(100), Math.log(600), Math.log(flight!.from.at.distanceTo(flight!.to.at))) * smooth(Math.log(60), Math.log(600), Math.log(Math.max(1, eye.length() * PC_LY)));
+      const inward = spot4.copy(CENTER).sub(eye), reach = inward.length(), within = 1 - smooth(500, 3_000, Math.abs(inward.dot(NORTH)));
+      const ahead = smooth(0, 0.9, -inward.dot(toward) / Math.max(reach, 1)) * within * smooth(500, 3_000, reach);
+      const used = mix(0.8, 1, smooth(500, 6_000, reach)) * (1 - 0.7 * ahead);
+      galaxyGain = eased(galaxyGain, amid * far * used, dt);
+      galaxy.update(eye.addScaledVector(toward, -Galaxy.INSIDE), Galaxy.INSIDE, galaxyGain, pixels, 0.45);
+    } else {
+      galaxyGain = eased(galaxyGain, smooth(Math.log(4_500), Math.log(42_000), Math.log(lightYears)) * drawn, dt);
+      galaxy.update(centre, distancePc, galaxyGain, pixels);
+    }
+    const outside = (end?: Target) => !!end?.deep && isRemote(end.deep);
+    const remote = flight && (gliding instanceof Dive ? outside(flight.from) || outside(flight.to) : flight.from.deep && flight.to.deep && isGalaxy(flight.from.deep) && isGalaxy(flight.to.deep)) ? amid : 0;
+    // Between two ends of such a flight lie hundreds of millions of light-years without a single known galaxy.
+    if (flight && gliding instanceof Dive && (outside(flight.from) || outside(flight.to))) {
+      const ends = [flight.from, flight.to], here = eye.copy(centre).addScaledVector(toward, distancePc), away = ends.map((end) => Math.max(1e-9, here.distanceTo(end.at))), shown = smooth(0.02, 0.08, flight.t) * (1 - smooth(0.9, 0.98, flight.t));
+      passing.forEach((one, i) => one.update(ends[i].at, away[i], away[1 - i], centre, distancePc, outside(ends[i]), shown));
+    } else for (const one of passing) one.hide();
+    nearby.update(centre, distancePc, Math.max(remote, smooth(1.02, 1.16, place)) * (1 - starGain));
 
     system.position.copy(centre).divideScalar(-distancePc);
     system.scale.setScalar(1 / au);
@@ -1384,33 +1592,61 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
     // The band is what is seen from here: beside a nebula far away it would be a wrong picture behind another one.
     const abroad = Math.log(Math.max(1, centre.length() * PC_LY));
-    heavens.update(camera, (1 - 0.85 * spin) * (1 - smooth(Math.log(60), Math.log(600), abroad)) * 0.34 * mix(1, 0.5, smooth(0.08, 0.2, place)) * (1 - smooth(Math.log(300), Math.log(3_000), Math.log(lightYears))));
-    galaxy.paint(renderer, camera);
-    renderer.clear();
-    renderer.render(sky, camera);
+    // Its photograph may only arrive during a flight; it then comes gently as well.
+    bandGain = eased(bandGain, (heavens.ready ? 1 : 0) * (1 - 0.85 * spin) * (1 - smooth(Math.log(60), Math.log(600), abroad)) * mix(1, 0.5, smooth(0.08, 0.2, place)) * (1 - smooth(Math.log(300), Math.log(3_000), Math.log(lightYears))), dt);
+    heavens.update(camera, bandGain * 0.34);
     since = dt;
+    // The ground of another world covers all of the sky.
+    if (site?.view?.ready) {
+      const { moving } = site.view;
+      if (!dusk || !calm.matches) site.view.step(calm.matches ? 0 : dt);
+      // The dust has settled, and with it the hardest part to draw.
+      if (moving && !site.view.moving) pace.again();
+      renderer.clear();
+      site.view.draw(renderer, time);
+      edges?.finish();
+      card?.finish();
+      glass.draw(renderer);
+      card?.send();
+      if (card) complete = there && !card.partial ? shown.globe : null;
+      siteWords();
+      requestAnimationFrame(tick);
+      return;
+    }
     joint(shown);
     drawGlobes(shown, slot, x, y, dt);
+    galaxy.paint(renderer, camera);
+    for (const { globe, at } of turns) globe.ahead?.(renderer, near, at, toward, up, time);
+    renderer.clear();
+    renderer.render(sky, camera);
+    for (const { globe, at } of turns) globe.draw(renderer, stage, near, at, toward, up, time);
+    turns.length = 0;
     if (nearness && route!.scene!.pass) {
       const probe = probeNow(), at = project(probe.at) ?? { x: -1e4, y: -1e4 };
-      flyby.draw(renderer, camera, shown.body!, nearness, route!.passed, spot3.copy(shown.at).sub(centre).divideScalar(distancePc), au, { ...at, radius: bulk.get(probe.key) ?? 1 });
+      flyby.draw(renderer, camera, shown.body!, nearness, route!.passed, route!.soon, spot3.copy(shown.at).sub(centre).divideScalar(distancePc), au, { ...at, radius: bulk.get(probe.key) ?? 1 }, layout.phone ? 0 : pick('#card').offsetLeft + pick('#card').offsetWidth);
     }
     if (launch) {
       const at = project(earth.at);
       launch.draw(renderer, liftGain, at ? { x: (at.x / innerWidth) * 2 - 1, y: 1 - (at.y / innerHeight) * 2 } : { x, y }, time);
     }
+    edges?.finish();
+    card?.finish();
     glass.draw(renderer);
-    words(au, shown, out, stamp);
+    card?.send();
+    if (card) complete = there && !card.partial ? shown.globe : null;
+    words(gliding ? au : au / push, shown, out, stamp);
     requestAnimationFrame(tick);
   }
 
   let haste = 1;
   const hurry = () => haste;
   /** Where each thing was last drawn, and what is left of a step that it would have made. */
-  const drawnAt = new Map<Model, { slot: Slot; count: number; off: { x: number; y: number; size: number; bright: number }; age: number }>();
+  const drawnAt = new Map<Model, { slot: Slot; count: number; off: { x: number; y: number; size: number; bright: number; solid: number }; age: number }>();
   let since = 0, count = 0, joins = false, stood = '';
   /** Seconds in which a step between two ways of showing something is made up for. */
   const JOIN = 0.9;
+  /** The same for a globe that fades in: a large one that is half there for long looks like a ghost. */
+  const FADE = 0.4;
   /** From one kind of movement to the next the rules change by which things stand in the picture; the picture itself must not step. */
   function joint(shown: Target) {
     const stands = [shown.key, flight ? `${flight.from.key}>${flight.to.key}` : '', swap ? 'swap' : '', relay ? 'relay' : ''].join();
@@ -1418,31 +1654,37 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     stood = stands;
     count++;
   }
+  /** What stands in this picture, in the order in which it is drawn. */
+  const turns: { globe: Model; at: Slot }[] = [];
   function put(globe: Model, slot: Slot) {
-    const x = slot.x ?? 0, was = drawnAt.get(globe), now = was?.count === count - 1 ? was : undefined, off = now?.off ?? { x: 0, y: 0, size: 0, bright: 0 };
+    const x = slot.x ?? 0, was = drawnAt.get(globe), now = was?.count === count - 1 ? was : undefined, off = now?.off ?? { x: 0, y: 0, size: 0, bright: 0, solid: 0 };
     let age = (now?.age ?? JOIN) + since;
     if (now && joins) {
-      Object.assign(off, { x: now.slot.x! - x, y: now.slot.y - slot.y, size: Math.log(now.slot.radius / slot.radius), bright: now.slot.bright - slot.bright });
+      Object.assign(off, { x: now.slot.x! - x, y: now.slot.y - slot.y, size: Math.log(now.slot.radius / slot.radius), bright: now.slot.bright - slot.bright, solid: (now.slot.solid ?? 1) - 1 });
       age = 0;
     } else if (!now && joins && count > 1) {
-      // What was not there before comes out of the dark.
-      off.bright = -slot.bright;
+      // What was not there before comes gently: a globe lets the sky through, anything else comes out of the dark.
+      if (globe instanceof Globe) off.solid = -1;
+      else off.bright = -slot.bright;
       age = 0;
     }
     const left = age < JOIN ? 1 - ease(age / JOIN) : 0;
-    const at: Slot = left ? { ...slot, x: x + off.x * left, y: slot.y + off.y * left, radius: slot.radius * Math.exp(off.size * left), bright: slot.bright + off.bright * left } : { ...slot, x };
+    const at: Slot = left ? { ...slot, x: x + off.x * left, y: slot.y + off.y * left, radius: slot.radius * Math.exp(off.size * left), bright: slot.bright + off.bright * left, solid: 1 + off.solid * (1 - ease(Math.min(1, age / FADE))) } : { ...slot, x };
     drawnAt.set(globe, { slot: at, count, off, age });
-    globe.draw(renderer, stage, near, at, toward, up, time);
+    turns.push({ globe, at });
   }
 
   /** Small globes at their places in the sky, far ones first. What passes beside the camera takes its glow along softly. Sizes are in half screen heights. */
   function drawBalls(items: { globe: Model; at: Vector3; radius: (depth: number) => number; bright: number; close?: Pick<Slot, 'away' | 'rest'> }[]) {
     const seen = items.flatMap((item) => {
-      spot.set((item.at.x - centre.x) / distancePc, (item.at.y - centre.y) / distancePc, (item.at.z - centre.z) / distancePc, 1).applyMatrix4(view);
+      placed(item.at);
       return spot.w > 0.01 ? [{ ...item, depth: spot.w, size: item.radius(spot.w), x: spot.x / spot.w, y: spot.y / spot.w }] : [];
     });
+    // On a flight that leads close past a world, the light around it would fill the whole picture for a moment, like a flash.
+    const passing = flight ? smooth(0, 0.12, flight.t) * (1 - smooth(0.8, 1, flight.t)) : 0;
     for (const { globe, size, bright, depth, x, y, close } of seen.sort((a, b) => b.depth - a.depth)) {
-      if (globe.ready && size * innerHeight > 1) put(globe, { radius: size, x, y, bright: bright * smooth(0.01, 0.45, depth), ...close });
+      const glow = 1 - passing * smooth(1.3, 2.6, size) * smooth(0.4, 1.1, Math.hypot(x, y));
+      if (globe.ready && size * innerHeight > 1) put(globe, { radius: size, x, y, bright: bright * smooth(0.01, 0.45, depth), glow, ...close });
     }
   }
 
@@ -1467,6 +1709,8 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   const covered = new Set<string>(), depths = new Map<string, number>();
   /** How far the moons and the planet of what is shown have come into view. */
   let aside = 0, inner = true;
+  /** At rest the camera itself moves a little, like one on a crane: how much of that there is, and for how long. */
+  let crane = 0, craned = 0;
   /** How far the picture is lifted out of the way of a sheet. */
   let lifted = 0;
   /** Where in the picture whatever is visited stands. */
@@ -1483,7 +1727,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   function relayNow({ from, to, t, glide }: Flight): Scene | null {
     if (!(glide instanceof Relay) || !glide.behind) return null;
     const planet = hostFor.get(from) === to ? to : hostFor.get(to)!, { hold, behind: start, arriving, grown } = glide, small = arriving ? to : from, slot = stageSlot(small);
-    const goal = to === planet ? stageSlot(to) : behindSlot(planet, to), part = smooth(0.04, 0.96, t);
+    const goal = to === planet ? stageSlot(to) : to.body!.facing ? passedSlot() : behindSlot(planet, to), part = smooth(0.04, 0.96, t);
     const behind = { x: mix(start.x, goal.x ?? 0, part) + held.shift, y: mix(start.y, goal.y, part), radius: Math.exp(mix(Math.log(start.radius), Math.log(goal.radius), part)), bright: mix(start.bright, to === planet || above(to, planet) ? 1 : DIM, part) };
     const place = arriving ? { x: slot.x ?? 0, y: slot.y } : { ...hold };
     const before: Slot = { ...slot, x: place.x + held.shift, y: place.y, radius: (Math.tan(Math.asin(Math.min(0.92, small.radius / PC_AU / glide.eye.distanceTo(small.at)))) / HALF) * grown };
@@ -1530,7 +1774,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     if (relay) return drawRelay(relay);
     const au = distancePc * PC_AU, middle = project(sun.at), together = kinGain * (1 - starGain), half = innerHeight / 2;
     // The long lens is only for a moon's close-up; on the way there and back it opens and closes.
-    const lens = flight?.glide ? 1 : flight ? (kin(flight.to, shown) && flight.to.body?.planet ? smooth(0.45, 1, flight.t) : kin(flight.from, shown) && flight.from.body?.planet ? 1 - smooth(0, 0.55, flight.t) : 0) : shown.body.planet ? 1 - smooth(0, 0.05, place) : 0;
+    const lens = flight?.glide ? 1 : flight ? (kin(flight.to, shown) && backdropOf(flight.to) ? smooth(0.45, 1, flight.t) : kin(flight.from, shown) && backdropOf(flight.from) ? 1 - smooth(0, 0.55, flight.t) : 0) : backdropOf(shown) ? 1 - smooth(0, 0.05, place) : 0;
     let room = Infinity;
     if (grown >= 0.02) for (const target of solar) {
       if (target === sun || offRoute(target) || !apartNow(target, shown)) continue;
@@ -1544,13 +1788,18 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     }
     if (grown >= 0.02) bulk.set(sun.key, clamp(room * 0.4, 5, 20) * grown);
     const nearness = route?.nearness ?? 0;
-    if (nearness) bulk.set(probeNow().key, layout.phone ? 17 : 24);
-    const near = solar.filter((s) => s === shown || (!nearness && together > 0.01 && kin(s, shown))).flatMap((target) => {
-      const { x, y, z } = target.at, depth = spot.set((x - centre.x) / distancePc, (y - centre.y) / distancePc, (z - centre.z) / distancePc, 1).applyMatrix4(view).w;
+    // Beside the planet that catches it the engine is what matters, and it has to be seen.
+    if (nearness) bulk.set(probeNow().key, (layout.phone ? 17 : 24) * (route!.scene!.pass?.caught ? mix(1, 1.7, ease(nearness) * (1 - route!.wide)) : 1));
+    const eye = centre.clone().addScaledVector(toward, distancePc);
+    const near = solar.filter((s) => s === shown || (!nearness && together > 0.01 && (kin(s, shown) || s === backdropOf(shown)))).flatMap((target) => {
+      const depth = placed(target.at).w;
       if (depth <= 0.01) return [];
       // Measured at the edge of the disc.
-      let size = (Math.tan(Math.asin(Math.min(0.92, target.radius / au / depth))) / HALF) * half;
-      if ((lens > 0 && target !== shown && target === hostFor.get(shown)) || (target !== lensed(shown) && above(lensed(shown), target))) {
+      let size = Math.tan(Math.asin(Math.min(0.92, target.radius / au / depth)));
+      // What passes beside the camera is close in depth but not in distance. Its inner edge counts: it must not swell back into the picture for a moment.
+      const away = target.at.distanceTo(eye) / distancePc, aside = Math.acos(Math.min(1, depth / away));
+      size = (Math.min(size, Math.tan(aside) - Math.tan(aside - Math.asin(Math.min(0.92, target.radius / au / away)))) / HALF) * half;
+      if ((lens > 0 && target !== shown && target === backdropOf(shown)) || (target !== lensed(shown) && above(lensed(shown), target))) {
         const wanted = behindSlot(target, lensed(shown)).radius * half;
         // Low over the ground the planet would fill everything; it never does, so on the way out it only shrinks.
         size = above(lensed(shown), target) ? Math.min(size, wanted) : flight?.glide ? Math.max(size, wanted) : Math.exp(mix(Math.log(size), Math.log(wanted), lens));
@@ -1567,16 +1816,23 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
       // The Earth of the launch hides this one.
       && !(launch && veil < 0.01 && (s === earth || kin(s, earth)));
     if (sizes) { drawSizes(sizes.view.slots(), sizes.of); return true; }
+    const world = nearness && !route!.scene!.pass ? solar.find((s) => s.key === BESIDE[route!.scene!.key]) : undefined;
+    if (world?.globe.ready) { const slot = behindSlot(world, shown); put(world.globe, { ...slot, x: slot.x! + held.shift - 0.26 * routeGain, bright: smooth(0.4, 1, nearness) }); }
     drawBalls(solar.filter((s) => bulk.has(s.key) && drawn(s)).map((target) => {
       const size = bulk.get(target.key)! / half;
       const close = target === focus && target.body!.craft?.fine && !flight && !swap && !route ? { away: au / target.radius, rest: nearest(target) / target.radius } : undefined;
       // The Earth of the launch gives way to this one.
       const comes = launch && (target === earth || kin(target, earth)) ? smooth(0.01, 1, veil) : 1;
-      return { globe: target.globe, at: target.at, close, radius: () => size, bright: comes * (target === shown || target.body === route?.body || !kin(target, shown) ? 1 : Math.max(together * mix(above(lensed(shown), target) ? 1 : DIM, 1, smooth(0.005, 0.04, place)), grown)) };
+      return { globe: target.globe, at: target.at, close, radius: () => size, bright: comes * (target === shown || target.body === route?.body || !(kin(target, shown) || target === backdropOf(shown)) ? 1 : Math.max(together * mix(target === sun || above(lensed(shown), target) ? 1 : DIM, 1, smooth(0.005, 0.04, place)), grown)) };
     }));
     return true;
   }
 
+  /** How far a flight between two of the deep sky is from both, from 0 to 1, and the least size of both then, as a share of half the height. */
+  let halfway = 0;
+  const subject = (deep: Deep) => (isGalaxy(deep) ? 0.32 : 0.17);
+  /** The glowing disc of a black hole is so many times as wide as the hole, which is what its size tells. */
+  const DISC = 7;
   /** Radius in pixels of each photograph on the screen. */
   const far = new Map<string, number>();
   /** Photographs at their real places and sizes; those too small to see are shown larger while there is room. */
@@ -1585,30 +1841,70 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     const among = smooth(0.6, 0.7, place) * (1 - starGain), au = distancePc * PC_AU, middle = project(sun.at), half = innerHeight / 2;
     const items: Parameters<typeof drawBalls>[0] = [];
     for (const target of deeps) {
+      if (target.deep!.world) continue;
       const near = flight ? target === flight.from || target === flight.to : target === focus;
       const at = near || among > 0.01 ? project(target.at) : null;
       const remote = isRemote(target.deep!);
-      if (!at || (!near && !remote && place > 1.14)) continue;
+      if (!at || (!near && (HOMES[target.key] || elsewhere(target.deep) || (!remote && place > 1.14)))) continue;
       const bright = near ? 1 : among * (remote ? 1 : 1 - smooth(1.03, 1.14, place));
-      const least = Math.min(12, middle ? Math.hypot(at.x - middle.x, at.y - middle.y) * 0.3 : 12) * (remote && target !== andromeda ? smooth(1.04, 1.18, place) : among);
-      const real = (depth: number) => target.radius / au / depth / HALF, hole = target.deep!.kind === 'hole', { x, y, z } = target.at;
-      const depth = spot.set((x - centre.x) / distancePc, (y - centre.y) / distancePc, (z - centre.z) / distancePc, 1).applyMatrix4(view).w, size = Math.max(real(depth) * half, least);
-      if (!near && size < 0.4) continue;
+      const small = Math.min(12, middle ? Math.hypot(at.x - middle.x, at.y - middle.y) * 0.3 : 12) * (remote && target !== andromeda ? smooth(1.04, 1.18, place) : among);
+      // The two ends of a flight stay large enough to be what it is about, or most of the way there would only be points. What it comes to is larger still in the end.
+      const told = flight?.from.deep && target === flight.to ? smooth(0.04, 0.2, flight.t) : near ? halfway : 0;
+      const least = mix(small, Math.max(small, half * subject(target.deep!)), told);
+      const real = (depth: number) => target.radius / au / depth / HALF, hole = isDrawn(target.deep);
+      const depth = placed(target.at).w, size = Math.max(real(depth) * half, least);
+      // Whoever is inside of it, or passes close by, would only see its photograph as a wall of light.
+      const within = flight && [flight.from, flight.to].some(({ key }) => HOMES[key] === target.key);
+      if (!near && within) continue;
+      // On the way between M87 and its black hole the galaxy comes and goes with its size; whoever looked at it from close by sees it go gently.
+      const wall = within ? smooth(half * 0.8, half * (target.key === 'm1' ? 8 : 5), size) : smooth(half * 0.7, half * 1.8, size);
+      const apart = !near ? 1 - wall : within ? 1 - wall * (target === flight!.from ? smooth(0, 0.12, flight!.t) : 1) : 1;
+      if ((!near && size < 0.4) || !apart) continue;
       if (size > 3) far.set(target.key, size);
-      const opened = hole ? smooth(1, 5, real(depth) * half) : 0;
-      if (opened < 1) items.push({ globe: pictures.get(target.key)!, at: target.at, radius: () => size / half, bright: bright * (1 - opened) });
-      if (opened > 0) items.push({ globe: target.globe, at: target.at, radius: real, bright: opened });
+      const opened = hole ? Math.max(smooth(1, 5, real(depth) * half), told) : 0;
+      if (opened < 1) items.push({ globe: pictures.get(target.key)!, at: target.at, radius: () => size / half, bright: bright * apart * (1 - opened) });
+      if (opened > 0) items.push({ globe: target.globe, at: target.at, radius: (depth) => Math.max(real(depth), (told * subject(target.deep!)) / DISC), bright: opened });
+    }
+    drawBalls(items);
+  }
+
+  /** Whether the planets of the other star are what the view is about, and which of them is. */
+  const amongWorlds = () => (flight ? [flight.to, flight.from] : [focus]).find(({ deep }) => deep?.world);
+  /** The star and its planets at their real places and sizes; from farther away larger than life, but never in each other's way. */
+  function drawWorlds() {
+    const at = amongWorlds(), au = distancePc * PC_AU, grown = smooth(Math.log(0.012), Math.log(0.14), Math.log(au)), seen = at ? nearSystem(au) : 0;
+    worlds.ways.visible = seen > 0.002;
+    if (!at) return;
+    worlds.ways.position.copy(host.at).sub(centre).divideScalar(distancePc);
+    worlds.ways.scale.setScalar(1 / au);
+    worlds.gain.value = seen * wayGain * mix(at === host ? 1.1 : 0.4, 0.9, grown) * (1 - starGain);
+    const half = innerHeight / 2, real = (target: Target, depth: number) => (Math.tan(Math.asin(Math.min(0.92, target.radius / au / depth))) / HALF) * half;
+    const middle = project(host.at), inner = project(system1[1].at), items: Parameters<typeof drawBalls>[0] = [];
+    for (const target of system1) {
+      const spotted = project(target.at), main = flight ? target === flight.to || target === flight.from : target === focus;
+      if (!spotted || (!main && !seen && target !== host)) continue;
+      const depth = placed(target.at).w;
+      // What stands beside the viewer or behind has no size on the screen: worked out all the same, it would fill it.
+      if (target !== focus && depth * distancePc < 0.3 * way.length()) continue;
+      const gap = target !== host && middle ? Math.hypot(spotted.x - middle.x, spotted.y - middle.y) : inner ? Math.hypot(spotted.x - inner.x, spotted.y - inner.y) : 0;
+      const least = target === host ? clamp(gap * 0.4, 3, 13) * grown : Math.min(mix(at === host ? 5.5 : 3.6, 9, grown) * shareOf(target.key), Math.max(1.5, gap * 0.28));
+      // From farther out only a red point is left, as of every other star that is visited.
+      const point = target === host ? 1 - smooth(0.7, 0.88, place) : 0, size = Math.max(real(target, depth), least * seen, 2.4 * point);
+      if (size < 0.6) continue;
+      far.set(target.key, size);
+      items.push({ globe: target.globe, at: target.at, radius: () => size / half, bright: main ? 1 : Math.max(seen, point) });
     }
     drawBalls(items);
   }
 
   function drawGlobes(shown: Target, slot: Slot, x: number, y: number, dt: number) {
     const paint = (target: Target, at: Slot) => { if (target.globe.ready) put(target.globe, at); };
+    for (const s of solar) if (s.body!.near !== undefined && s.globe instanceof Globe) (s.globe.hub ??= new Vector3()).copy(planetFor.get(s)!.at).sub(s.at).normalize();
     if (swap) {
       swap.t = Math.min(1, swap.t + (dt * hurry()) / (calm.matches ? 0.01 : 1.7));
       const t = ease(swap.t), { from, ahead } = swap;
       // A moon or a spacecraft comes and goes with the planet that stands behind it.
-      const behind = (target: Target) => { const planet = target.body?.planet && hostFor.get(target); return planet ? { planet, slot: { ...behindSlot(planet, target), bright: above(target, planet) ? 1 : DIM } } : null; };
+      const behind = (target: Target) => { const planet = beforeOf(target); return planet ? { planet, slot: { ...behindSlot(planet, target), bright: planet === sun || above(target, planet) ? 1 : DIM } } : null; };
       const leaving = behind(from), coming = behind(focus), late = smooth(0.1, 1, t), early = smooth(0, 0.9, t);
       const come = () => {
         if (coming) paint(coming.planet, ahead ? between(aheadSlot(), coming.slot, late) : between(passedSlot(), coming.slot, t));
@@ -1623,6 +1919,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
       return;
     }
     drawDeep();
+    drawWorlds();
     if (shown.deep) return;
     // Same size as the real distance gives, measured at the edge of the disc.
     const au = distancePc * PC_AU;
@@ -1642,7 +1939,7 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   }
 
   function stopsOf(target: Target): Stop[] {
-    const { body, deep } = target, [close, , ...far] = t.stops, from = rest(target), at = (place: number) => (place - from) / (END - from);
+    const { body } = target, deep = target.deep?.world ? undefined : target.deep, [close, , ...far] = t.stops, from = rest(target), at = (place: number) => (place - from) / (END - from);
     if (!deep) return [body?.craft ? t.ui.crafts : close, body ? t.ui.solarSystem : t.ui.interstellar, ...far].map((name, i, all) => [name, i / (all.length - 1)]);
     const [galaxy, group, realm] = far.slice(-3), first: Stop = [t.ui[deep.kind], 0];
     if (isRemote(deep)) return [first, [group, at(GROUP)], [realm, 1]];
@@ -1664,6 +1961,36 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     return null;
   }
 
+  /** The landing that the row was last opened for. */
+  let rowOf: Landing | null = null;
+  /** The landing whose neighbours have been fetched. */
+  let aheadOf: Landing | null = null;
+  /** What may come next is fetched before anyone goes there, so that the picture is dark only for a moment. */
+  const fetchAhead = (...ones: (Landing | undefined)[]) => {
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    void import('./landers').then(({ fetchAhead }) => { for (const one of ones) if (one) fetchAhead(one.figure); }).catch(() => {});
+  };
+  // Passing over the row on the way elsewhere fetches nothing; resting on a landing does.
+  let dwelling = 0;
+  for (const kind of ['pointerover', 'pointerdown', 'focusin']) pick('#list').addEventListener(kind, ({ target }) => {
+    clearTimeout(dwelling);
+    const key = (target as Element).closest<HTMLElement>('button')?.dataset.key ?? null;
+    if (site) dwelling = window.setTimeout(() => fetchAhead(landingOf(key)), kind === 'pointerdown' ? 0 : 100);
+  }, { passive: true });
+  /** Beside the ground there are the card, the address of the place, and the row, which leads from one landing to the next. */
+  function siteWords() {
+    const { one } = site!, here: Part = landingOf(one.key) ? 'landings' : 'crafts';
+    if (rowOf !== one || part !== here) { rowOf = one; part = here; opened = null; }
+    const shows = opened ?? part;
+    showParts(shows);
+    showList(`${shows}-${language}`, entriesOf(shows), one.key, travel);
+    showCard(!unseen);
+    drawLabels([], [], 0);
+    markIndex(one.key);
+    if (!unseen) follow(one.key);
+    if (aheadOf !== one && site!.view!.landed) { aheadOf = one; const i = LANDINGS.indexOf(one); if (i >= 0) fetchAhead(LANDINGS[i + 1], LANDINGS[i - 1]); }
+  }
+
   /** The words of a flight that is retraced: its stops in the sky, and beside it what happened at the last one. */
   function routeWords(route: Route, stamp: number) {
     const said = `${route.body.key}-${route.stop}`;
@@ -1681,12 +2008,12 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     if (launch && veil < 0.5) {
       const at = launch.t > 9 && launch.spot;
       if (at) labels.push({ ...at, x: at.x + 12, left: at.x - 12, around: 22, text: probe.name, main: true, id: probe.key });
-    } else if (route.nearness < 0.5 || route.scene!.pass) put(probe, true);
+    } else if (route.nearness < 0.5 || (route.scene!.pass && route.thrust < 0.01)) put(probe, true); // Its name must not cover the flame of its engine.
     const { scene, nearness } = route;
     if (nearness > 0.5) {
       if (scene!.pass) {
         const planet = solar.find((s) => s.body === scene!.pass!.planet)!, end = nearness > 0.9 && project(flyby.end.clone().divideScalar(PC_AU).add(planet.at));
-        if (end) labels.push({ ...end, x: end.x + 6, left: end.x - 6, around: 18, id: 'straight', text: t.route.straight(planet.name) });
+        if (end) labels.push({ ...end, x: end.x + 6, left: end.x - 6, around: 18, id: 'straight', text: scene!.pass!.caught ? t.route.unbraked : t.route.straight(planet.name) });
       }
     } else if (route.near && routeGain > 0.6 && veil > 0.6) put(earth, false);
     else if (routeGain > 0.6 && veil > 0.6) {
@@ -1706,28 +2033,45 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
   /** What each kind holds; the row below and the index beside it show the same. */
   const entriesOf = (kind: Part): Entry[] => {
     if (kind === 'crafts') return crafts.map(({ key, name, body }) => ({ key, name, detail: craftAway(body!), ball: `crafts/${body!.craft!.file}`, size: body!.dot }));
-    if (kind === 'stars') return [fromSun, ...famous.map((s) => ({ key: `star-${s.index}`, name: s.name, detail: inWords((s.lightYears / PC_LY) * PC_AU), color: s.color }))];
+    if (kind === 'landings') return LANDINGS.map((one) => ({ key: one.key, name: t.landings[one.key][0], detail: `${t.names[one.world]}, ${one.day.slice(0, 4)}`, ball: `landers/${one.figure}`, size: 26 }));
+    if (kind === 'stars') {
+      const known = famous.map((s) => ({ key: s.key, name: s.name, detail: inWords((s.lightYears / PC_LY) * PC_AU), color: s.color, away: s.lightYears })), away = host.at.length() * PC_LY;
+      const i = known.findIndex((s) => s.away > away);
+      return [fromSun, ...known.slice(0, i), { key: host.key, name: host.name, detail: awayOf(host.deep!), color: HOST.color }, ...known.slice(i)].map(({ key, name, detail, color }) => ({ key, name, detail, color }));
+    }
     if (kind === 'planets') return BODIES.map((b) => ({ size: b.dot, key: b.key, name: t.names[b.key], detail: b.orbit ? t.au(distanceOf(b)) : t.ui.centre, ball: `maps/${b.key}` }));
-    return deeps.filter(({ deep }) => isGalaxy(deep!) === (kind === 'galaxies')).map(({ key, name, deep }) => ({ key, name, detail: awayOf(deep!), ball: `deep/${key}`, size: isRemote(deep!) ? 36 : 24 }));
+    return deeps.filter(({ deep }) => !deep!.world && isGalaxy(deep!) === (kind === 'galaxies')).map(({ key, name, deep }) => ({ key, name, detail: awayOf(deep!), ball: `deep/${key}`, size: isRemote(deep!) ? 36 : 24 }));
   };
+  /** The star and its planets, for whoever is there. */
+  const worldEntries = (): Entry[] => system1.map(({ key, name, deep }) => (key === host.key ? { key, name, detail: awayOf(deep!), color: HOST.color } : { key, name, detail: t.facts.year((deep!.world as World).days)[1], ball: `maps/${key}`, size: Math.round(24 * shareOf(key)) }));
+  const figureEntries = (): Entry[] => CONSTELLATIONS.map(({ key }) => ({ key, name: t.constellations[key][0], detail: t.constellations[key][1], drawing: figures.drawing(key) }));
   const travel = (key: string) => {
-    const star = famous.find((s) => `star-${s.index}` === key);
+    const landing = landingOf(key);
+    if (landing) return openSite(landing);
+    const star = famous.find((s) => s.key === key);
     if (star) visit(asTarget(star)); else visitOrLand([...solar, ...deeps].find((s) => s.key === key)!);
   };
   // The name leads back to where everything begins; held with a key it opens a page of its own, as every link does.
   const brand = pick<HTMLAnchorElement>('#brand');
-  const lead = () => { brand.href = homeLink(); };
+  const lead = () => { brand.href = homeLink(); pick<HTMLAnchorElement>('#story').href = storyLink(); };
   lead();
   onLanguage(lead);
   brand.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (mode === 'stars') setMode('roam'); travel(EARTH.key); };
   onReturn((key) => { if (CONSTELLATIONS.some((c) => c.key === key)) gaze(key); else travel(key); });
-  buildIndex(() => (['planets', 'crafts', 'stars', 'deep', 'galaxies'] as const).map((kind) => ({
-    part: kind, title: { planets: t.ui.solarSystem, crafts: t.ui.crafts, stars: t.ui.suns, deep: t.ui.deepSky, galaxies: t.ui.galaxies }[kind],
+  /** What sort of thing it is, in words, so that whoever looks for black holes finds them all. */
+  const sortOf = (key: string) => {
+    const landing = landingOf(key);
+    if (landing) return `${siteKind(landing)} ${landing.latin} ${t.names[landing.world]} ${landing.agencies.join(' ')}`;
+    const { body, deep } = [...solar, ...deeps].find((s) => s.key === key) ?? {};
+    return deep ? `${t.ui[deep.kind]} ${deep.latin}` : body ? `${t.ui[body.kind ?? 'planet']} ${body.latin}` : '';
+  };
+  buildIndex(() => [...(['planets', 'crafts', 'landings', 'stars', 'deep', 'galaxies'] as const).map((kind): Chapter => ({
+    part: kind, title: { planets: t.ui.solarSystem, crafts: t.ui.crafts, landings: t.ui.landings, stars: t.ui.suns, deep: t.ui.deepSky, galaxies: t.ui.galaxies }[kind],
     // Moons follow their planet; the asteroids stand where their orbits lie.
-    entries: kind !== 'planets' ? entriesOf(kind) : solar.filter((s) => !s.body!.craft).map(({ key, name, body }) => ({
+    entries: (kind === 'stars' ? entriesOf(kind).flatMap((entry): Entry[] => (entry.key === host.key ? [entry, ...worldEntries().slice(1).map((one) => ({ ...one, under: true }))] : [entry])) : kind !== 'planets' ? entriesOf(kind) : solar.filter((s) => !s.body!.craft).map(({ key, name, body }) => ({
       key, name, under: !!body!.planet, ball: `maps/${key}`, color: body!.glow, detail: body!.planet || !body!.kind ? '' : t.ui[body!.kind],
-    })),
-  })), (key, kind) => { if (kind === 'crafts' && !layers.crafts) toggleLayer('crafts'); travel(key); });
+    }))).map((entry) => ({ ...entry, kind: sortOf(entry.key) })),
+  })), ...(inApp ? [] : [{ part: 'figures', title: t.ui.stars, entries: figureEntries() } satisfies Chapter])], (key, kind) => { if (kind === 'figures') { gaze(key); return; } if (kind === 'crafts' && !layers.crafts) toggleLayer('crafts'); travel(key); });
 
   /** What the corner says: how far it is to the body that is visited, or to the one where the camera is going, counted from its ground. */
   let read = '', readAt = 0;
@@ -1735,11 +2079,11 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     // Figures that change in every picture cannot be read.
     if (flight && stamp - readAt < 120) return read;
     const target = flight && !flight.to.deep ? flight.to : shown, away = flight?.glide instanceof Relay ? flight.glide.left * PC_AU : target === shown && !flight ? au : spot3.copy(centre).addScaledVector(toward, distancePc).sub(target.at).length() * PC_AU;
-    const ground = target.body && !target.body.craft ? Math.max(0, away - target.radius) : away;
+    const ground = (target.body && !target.body.craft) || target.deep?.world ? Math.max(0, away - target.radius) : away;
     readAt = stamp;
     return (read = inWords(flight ? Number((ground * AU_KM).toPrecision(2)) / AU_KM : ground));
   }
-  const spot3 = new Vector3();
+  const spot3 = new Vector3(), spot4 = new Vector3();
   /** Up close: the part of the space station in the middle of the picture, and since when. */
   let partSeen: StationPart | null = null, partSince = 0, partTold: StationPart | null = null;
   const nationName = (nation: Nation) => (nation === 'eu' ? t.facts.europe : new Intl.DisplayNames(language, { type: 'region' }).of(nation.toUpperCase())!);
@@ -1780,25 +2124,28 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
 
   function words(au: number, shown: Target, out: number, stamp: number) {
     if (route) return routeWords(route, stamp);
+    if (site) return;
     const settled = !flight && !swap && place - rest(focus) < 0.028 && rest(focus) - place < entry(focus) * 0.25 && mode === 'roam';
     if (!document.body.classList.contains('close')) showCard(settled || (!flight && !swap && (mode === 'stars' && Math.abs(place - SKY) < 0.03)));
-    const headed = flight?.to ?? focus, here: Part = headed.deep ? (isGalaxy(headed.deep) ? 'galaxies' : 'deep') : place > 1.08 ? 'galaxies' : place > 0.8 ? 'deep' : headed.star || place > 0.4 ? 'stars' : headed.body?.craft ? 'crafts' : 'planets';
+    const headed = flight?.to ?? focus, here: Part = headed.deep && !headed.deep.world ? (isGalaxy(headed.deep) ? 'galaxies' : 'deep') : place > 1.08 ? 'galaxies' : place > 0.8 ? 'deep' : headed.star || headed.deep?.world || place > 0.4 ? 'stars' : headed.body?.craft ? 'crafts' : 'planets';
     if (here !== part) { part = here; opened = null; }
     const shows = opened ?? part;
     showParts(shows);
     const current = next?.key || headed.key, stop = bodyOf(current)?.planet ?? current;
     if (turning) { /* the old mode's list is still on the page */ } else if (mode === 'stars') {
-      showList(`figures-${language}`, CONSTELLATIONS.map((c) => ({ key: c.key, name: t.constellations[c.key][0], detail: t.constellations[c.key][1], drawing: figures.drawing(c.key) })), figure, face);
-    } else showList(`${shows}-${language}`, entriesOf(shows), shows === 'planets' ? stop : current, travel);
+      showList(`figures-${language}`, figureEntries(), figure, face);
+    } else if (shows === 'stars' && !opened && headed.deep?.world) showList(`worlds-${language}`, worldEntries(), current, travel);
+    else showList(`${shows}-${language}`, entriesOf(shows), shows === 'planets' ? stop : current, travel);
     markIndex(current);
     follow(mode === 'stars' ? figure : current);
     // The first sound takes the browser a moment, which nobody should see in the middle of a flight.
-    if (!flight && !swap) board(headed.key.startsWith('voyager'));
+    if (!flight && !swap) board(headed.key);
     const beyond = !!headed.deep && isRemote(headed.deep);
     const from = beyond && pullOf(headed) < 0.6 ? t.from(shown.name) : place > GROUP + 0.08 ? t.ui.midwayVirgo : place > 1.08 ? t.ui.midway : place > 0.93 && place > rest(headed) + 0.04 ? t.ui.galaxy : t.from((flight && !flight.to.deep ? flight.to : shown).name);
     const distance = readout(au, shown, stamp);
     const { globe } = focus, coming = !flight && !swap && globe instanceof Hull && globe.arrived !== null ? t.details(globe.arrived) : '';
-    if (said !== from + distance + coming) {
+    // Until the next world is the larger one in the picture, the figures stay those of the last.
+    if (said !== from + distance + coming && !(swap && swap.t < 0.5)) {
       said = from + distance + coming;
       pick('#where').replaceChildren(from, Object.assign(document.createElement('b'), { textContent: distance }), ...(coming ? [Object.assign(document.createElement('i'), { textContent: coming })] : []));
     }
@@ -1807,7 +2154,8 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     // The ruler begins at what fills the view, wherever that is.
     moveRuler((place - ground) / (END - ground), distance, stopsOf(headed));
     const go = tour ? t.ui.stop : outward() ? (mode === 'stars' ? t.ui.flyOut : t.ui.allTheWay) : mode === 'stars' ? t.ui.toEarth : layout.phone && place > 1.08 ? t.ui.back : t.backTo(focus.name);
-    if (pick('#tour').textContent !== go) pick('#tour').textContent = go;
+    // On the way it would name what is being left.
+    if (!flight && pick('#tour').textContent !== go) pick('#tour').textContent = go;
 
     if (stamp - blockedAt > 400) {
       blockedAt = stamp;
@@ -1842,10 +2190,19 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
         const at = (level > 0.06 || kin(target, shown)) && !missing(target) && !covered.has(target.key) && apartNow(target, shown) && project(target.at);
         if (at) labels.push({ ...at, x: at.x + 2 + (bulk.get(target.key) ?? 2), left: at.x + 4 - (bulk.get(target.key) ?? 2), around: 20, text: target.name, detail: trace.shellGain.value > 0.25 && hasRoute(target.body) ? t.route.zones[zoneOf(target.body!, now.getTime())] : undefined, main: target.key === shown.key, go: () => visitOrLand(target) });
       }
+    } else if (place < 0.4 && !swap && mode !== 'stars' && amongWorlds()) {
+      for (const target of system1) {
+        const size = far.get(target.key), at = size && (target !== focus || place > 0.05) && !flight && project(target.at);
+        // What stands right before or behind the star has no name of its own there.
+        const sunward = at && target !== host && project(host.at), hidden = sunward && Math.hypot(sunward.x - at.x, sunward.y - at.y) < Math.max(far.get(host.key) ?? 0, (far.get(host.key) ?? 0) < 14 ? 34 : 0), front = at && target !== focus && placed(target.at).w > 1 && project(focus.at), covered = front && place < 0.1 && Math.hypot(front.x - at.x, front.y - at.y) < (far.get(focus.key) ?? 0);
+        // No name may cover a planet that is hardly larger than its letters.
+        if (at && size < 14) corners.push({ x: at.x, y: at.y });
+        if (at && !hidden && !covered) labels.push({ ...at, x: at.x + 3 + size, left: at.x - 3 - size, around: 20, text: target.name, main: target === focus, go: () => visitOrLand(target) });
+      }
     } else if (place >= 0.4 && place < 0.88) {
       const home = project(sun.at);
       if (home) labels.push({ ...home, x: home.x + 4, text: t.names.sun, main: true, go: () => visit(sun) });
-      if (focus.star && !flight) { const at = project(focus.at); if (at) labels.push({ ...at, x: at.x + 4, text: focus.name, main: true, go: () => { goal = 0; } }); }
+      if ((focus.star || focus.deep?.world) && !flight) { const at = project(focus.at); if (at) labels.push({ ...at, x: at.x + 4, text: focus.name, main: true, go: () => { goal = 0; } }); }
       nameDeep(labels);
       if (hover >= 0 && starsOpen()) {
         const star = catalogue.star(hover), at = project(star.at);
@@ -1879,27 +2236,42 @@ tour.yaw = [yaw, sideOn(andromeda, GALACTIC, yaw), sideOn(virgo, SUPERGALACTIC, 
     }
     if (!there) nameParts(labels);
     // Beside a planet itself: its moons and spacecraft, small lights where they really are at this moment.
-    const lit = settled && place <= 0.02 && !!focus.body && !focus.body.planet && focus !== sun && !sizes && !route && !tour;
-    if (lit) for (const target of solar) {
+    const lit = settled && place <= 0.02 && !!focus.body && (!focus.body.planet || !!sitesOf(focus.key).length) && !focus.body.craft && focus !== sun && !sizes && !route && !tour;
+    if (lit && !focus.body!.planet) for (const target of solar) {
       const at = target !== focus && kin(target, focus) && !missing(target) && inSight(target) && project(target.at);
       if (at && at.x > 0 && at.x < innerWidth && at.y > 0 && at.y < innerHeight) labels.push({ ...at, x: at.x + 4, left: at.x - 4, around: 20, text: target.name, lit: (bulk.get(target.key) ?? 0) < 4, go: () => visitOrLand(target) });
     }
+    // And where something came down on its ground.
+    const slot = lit && focus.globe instanceof Globe && drawnAt.get(focus.globe)?.slot;
+    if (slot) for (const one of sitesOf(focus.key)) {
+      const at = (focus.globe as Globe).spot(one.at, one.world === 'titan' ? 180 : 0, lent, slot, toward, up);
+      if (at) labels.push({ x: ((at.x + 1) / 2) * innerWidth + 4, left: ((at.x + 1) / 2) * innerWidth - 4, y: ((1 - at.y) / 2) * innerHeight, around: 18, id: `site-${one.key}`, text: t.landings[one.key][0], lit: true, go: () => openSite(one) });
+    }
     const parted = labels.some(({ id }) => id?.startsWith('part-'));
-    drawLabels(labels, blocked, there ? 1 : parted ? (layout.phone ? 7 : 16) : lit ? 8 : out < 0.5 ? 0 : layout.phone ? 12 : 26, corners);
+    drawLabels(labels, blocked, there ? 1 : parted ? (layout.phone ? 7 : 16) : lit || focus.deep?.world ? (layout.phone ? 9 : 18) : out < 0.5 ? 0 : layout.phone ? 12 : 26, corners);
     canvas.classList.toggle('over', overDeep || (hover >= 0 && starsOpen()));
   }
 
   if (import.meta.env.DEV) Object.assign(window, { astro: { view: () => ({ way: toward.toArray(), up: up.toArray(), held: { ...held }, place, au: distancePc * PC_AU, together: kinGain, yaw, pitch, bulk: [...bulk], balls: solar.flatMap((s) => { const b = drawnAt.get(s.globe); return b?.count === count ? [[s.key, b.slot.x, b.slot.y, b.slot.radius, b.slot.bright, b.age ? 0 : b.off]] : []; }) }), mode: setMode, face, visit: (key: string) => visit([...solar, ...deeps].find((s) => s.key === key) ?? asTarget(catalogue.find(key))), go: (p: number) => { place = goal = p; }, spot: (key: string) => { const target = [...solar, ...deeps].find((s) => s.key === key)!, at = project(target.at); return at && [at.x, at.y, far.get(key) ?? bulk.get(key) ?? 0]; }, route: (key: string) => openRoute(solar.find((s) => s.key === key)!), retraced: () => route, look: (a: number, b: number) => { yaw = a; pitch = b; }, state: () => ({ mode, place, home: home(), focus: focus.key, flight: !!flight, swap: !!swap }) } });
   requestAnimationFrame(tick);
 
+  // Its shaders can be compiled while its picture is still on its way.
+  const ball = balls.get(focus.key);
+  if (card && ball) void card.compileAsync(ball.root, near);
+
   // What is not in the first picture gets ready once that is there.
-  setTimeout(() => {
+  const readyRest = () => {
+    // What is in view goes first where shaders compile beside the drawing.
+    if (card && (card.partial || awaited !== null || unseen || next || waits())) { setTimeout(readyRest, 200); return; }
+    // For `scripts/shaders.mjs`.
+    if (import.meta.env.DEV) dispatchEvent(new Event('settled'));
     warm(renderer, sky, camera);
     galaxy.warm(renderer, camera);
     for (const body of BODIES.filter(({ lit, rings, star }) => lit || rings || star)) warm(renderer, balls.get(body.key)!.root, near);
     warm(renderer, [...pictures.values()][0].mesh, near);
-    for (const { globe } of deeps) if (globe instanceof Hole) globe.warm(renderer, near);
-  }, 400);
+    for (const { globe } of deeps) if (globe instanceof Hole || globe instanceof Pulsar) globe.warm(renderer, near);
+  };
+  setTimeout(readyRest, 400);
 }
 
 start().catch((error: unknown) => {

@@ -26,17 +26,27 @@ async function piece(answer, range) {
   const [, from, to] = /bytes=(\d+)-(\d*)/.exec(range) ?? [], all = await answer.blob();
   if (from === undefined || Number(from) >= all.size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${all.size}` } });
   const end = to ? Math.min(Number(to), all.size - 1) : all.size - 1;
-  return new Response(all.slice(Number(from), end + 1), { status: 206, headers: { 'Content-Type': answer.headers.get('Content-Type') ?? '', 'Content-Range': `bytes ${from}-${end}/${all.size}`, 'Content-Length': String(end + 1 - Number(from)), 'Accept-Ranges': 'bytes' } });
+  // Some players give up when pieces of one sound do not carry the same marks, wherever each came from.
+  const marks = Object.fromEntries(['ETag', 'Last-Modified'].flatMap((name) => (answer.headers.has(name) ? [[name, answer.headers.get(name)]] : [])));
+  return new Response(all.slice(Number(from), end + 1), { status: 206, headers: { ...marks, 'Content-Type': answer.headers.get('Content-Type') ?? '', 'Content-Range': `bytes ${from}-${end}/${all.size}`, 'Content-Length': String(end + 1 - Number(from)), 'Accept-Ranges': 'bytes' } });
 }
+
+/** Sounds that are being fetched as a whole right now. */
+const coming = new Set();
 
 async function kept(path, request, event) {
   const cache = await caches.open(CACHE), range = request.headers.get('Range'), found = await cache.match(keyOf(path));
-  if (found) return range ? piece(found, range) : found;
   if (range) {
-    // The player gets its piece from the network at once; the whole sound is kept beside it.
-    event.waitUntil(fetch(ROOT + path).then((answer) => (answer.ok ? cache.put(keyOf(path), answer) : undefined)).catch(() => undefined));
-    return fetch(request);
+    // A player breaks off when pieces of one sound come first from the network and then from here. So its address says where all of them are to come from (`src/music.ts`).
+    if (new URL(request.url).searchParams.has('kept')) return found ? piece(found, range) : fetch(request);
+    if (!found && !coming.has(path)) {
+      // The player gets its piece from the network at once; the whole sound is kept beside it.
+      coming.add(path);
+      event.waitUntil(fetch(ROOT + path).then((answer) => (answer.status === 200 ? cache.put(keyOf(path), answer) : undefined)).catch(() => undefined).finally(() => coming.delete(path)));
+    }
+    return fetch(request).catch((error) => { if (found) return piece(found, range); throw error; });
   }
+  if (found) return found;
   const answer = await fetch(request);
   // Where there is no more room, the page still gets its file.
   if (answer.status === 200) event.waitUntil(cache.put(keyOf(path), answer.clone()).catch(() => undefined));

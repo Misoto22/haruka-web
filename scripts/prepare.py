@@ -151,7 +151,12 @@ def mars(m):
     # The mosaic is flat: bring the relief out against its surroundings.
     light = luma(m)
     relief = np.clip(light / blur(light, round(m.shape[1] / 170)), 0.5, 1.8) ** 1.1
-    return m * relief * (light / light.mean()) ** 0.35 * np.array([1.30, 1.10, 0.95])
+    return rusty(np.clip(m * relief * (light / light.mean()) ** 0.35 * np.array([1.30, 1.10, 0.95]), 0, 1))
+
+
+def rusty(m):
+    """Viking's filters made the dust orange and the dark ground blue. To the eye the one is butterscotch and the other grey-brown."""
+    return shaded(m, (0, 0.2, 0.38, 0.55, 0.8, 1), ("1a1310", "57413a", "ad7550", "d49465", "f0d0b0", "ffffff")) * 0.85 + m * 0.15
 
 
 def bands(m, deep, pale, belts, clouds):
@@ -179,9 +184,14 @@ def pluto(m):
     south = np.asarray(Image.fromarray((south * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0
     light = luma(fill(m * ~south[..., None], ~south, borrowed(m, 95, 36, 0.5)))
     light = light * np.clip(light / np.maximum(blur(light, m.shape[1] // 170), 1e-3), 0.6, 1.5) ** 0.35
-    steps = np.array([0.03, 0.24, 0.47, 0.76])
-    shades = np.array([rgb(c) for c in ("24120d", "694838", "ae9680", "f3e6d2")])
-    return np.stack([np.interp(light[..., 0], steps, shades[:, i]) for i in range(3)], axis=-1)
+    return shaded(np.repeat(light, 3, axis=2), (0.03, 0.24, 0.47, 0.76), ("24120d", "694838", "ae9680", "f3e6d2"))
+
+
+def shaded(m, steps, colors):
+    """A colour for every step of brightness."""
+    light = m @ LUMA
+    shades = np.array([rgb(c) for c in colors])
+    return np.stack([np.interp(light, steps, shades[:, i]) for i in range(3)], axis=-1)
 
 
 def between(m, deep, pale, low, high, power=1.0):
@@ -192,7 +202,13 @@ def between(m, deep, pale, low, high, power=1.0):
 
 def io(m):
     light = luma(m)
-    return (light + (m - light) * 0.9) * (light / light.mean()) ** 0.2 * np.array([1.27, 1.05, 0.94])
+    return yellow(np.clip((light + (m - light) * 0.9) * (light / light.mean()) ** 0.2 * np.array([1.27, 1.05, 0.94]), 0, 1))
+
+
+def yellow(m):
+    """The mosaic was taken in infrared, green and violet, which makes sulphur orange; to the eye it is a pale yellow."""
+    light = luma(m)
+    return (light + (m - light) * 0.85) * np.array([1.0, 1.12, 1.0])
 
 
 def europa(m):
@@ -216,6 +232,16 @@ def triton(m):
     return between(whole, "57463f", "fbeee8", 0.12, 0.80) * 0.9 + whole * 0.1
 
 
+def enceladus(m):
+    # The whitest world there is. Its colours come from infrared, green and ultraviolet light, which turn the fresh ice
+    # along the cracks green; to the eye it is white with a touch of blue. The poles, mapped from afar, keep less contrast.
+    light = luma(m)
+    fresh = np.clip((m[..., 1:2] - m[..., :1]) * 3.2, 0, 1)
+    level = np.clip((light - 0.12) / 0.62, 0, 1) ** 0.8
+    ground = rgb("4b5258") * (1 - level) + rgb("fdfbf6") * level
+    return ground * (1 - fresh) + ground * rgb("b9dbea") * 1.04 * fresh
+
+
 def titan(m):
     # Near infrared, in grey: the ground gets the orange that the haze has to the eye.
     return between(m, "4c230b", "ffbe74", 0.12, 0.84, 1.15)
@@ -233,12 +259,14 @@ MAPS = {
     "jupiter.jpg": lambda m: m,
     "saturn.tif": saturn,
     "uranus.tif": lambda m: bands(m, "5fa3b4", "e4fbfb", 0.26, 0.030),
-    "neptune.tif": lambda m: bands(m, "1f48a8", "b4d6ff", 0.20, 0.045),
+    # Only a little bluer than Uranus (Irwin et al. 2024): the deep blue of the well-known pictures was put in to show the clouds.
+    "neptune.tif": lambda m: bands(m, "5f9dc0", "dcf0fb", 0.20, 0.045),
     "pluto.png": pluto,
     "io.tif": io,
     "europa.tif": europa,
     "ganymede.tif": ganymede,
     "callisto.tif": callisto,
+    "enceladus.tif": enceladus,
     "titan.tif": titan,
     "triton.tif": triton,
     "ceres.jpg": ceres,

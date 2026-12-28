@@ -180,12 +180,13 @@ addEventListener('resize', () => { if (pane.inert === isOpen() || side.inert ===
 // The sheet stands on the keyboard while something is typed.
 for (const change of ['resize', 'scroll']) visualViewport?.addEventListener(change, () => side.style.setProperty('--keys', `${Math.max(0, innerHeight - visualViewport!.height - visualViewport!.offsetTop)}px`));
 
-export interface Chapter { part: Part; title: string; entries: (Entry & { under?: boolean })[] }
+type Kind = Part | 'figures';
+export interface Chapter { part: Kind; title: string; entries: (Entry & { under?: boolean })[] }
 
 /** Everything that can be visited, by kind; one kind is open at a time. */
-export function buildIndex(chapters: () => Chapter[], go: (key: string, part: Part) => void) {
+export function buildIndex(chapters: () => Chapter[], go: (key: string, part: Kind) => void) {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
-  let open: Part | '' = '';
+  let open: Kind | '' = '';
   /** Without accents, spaces and the like, so that they need not be typed. */
   const plain = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
   const fill = () => { kinds.replaceChildren(); index.replaceChildren(kinds, ...chapters().map(({ part, title, entries }) => {
@@ -193,8 +194,9 @@ export function buildIndex(chapters: () => Chapter[], go: (key: string, part: Pa
     box.dataset.part = part;
     // Some of them show what is inside.
     const some = make('span', 'some'), seen = part === 'planets' ? entries.filter(({ key }) => ROW.includes(key)) : [entries.find(({ key }) => FACES.includes(key)) ?? entries[0]];
-    some.append(...seen.map(({ color, ball }) => {
-      const picture = make('i');
+    some.append(...seen.map(({ color, ball, drawing }) => {
+      const picture = make('i', drawing ? 'drawn' : '');
+      if (drawing) picture.innerHTML = drawing;
       if (color) picture.style.setProperty('--c', color);
       if (ball) picture.style.setProperty('--ball', ballOf(ball));
       return picture;
@@ -204,12 +206,13 @@ export function buildIndex(chapters: () => Chapter[], go: (key: string, part: Pa
     kind.onclick = () => { open = part; show(); };
     kinds.append(kind);
     head.append(sign('back'), make('b', '', title), make('small', '', String(entries.length)));
-    all.append(...entries.map(({ key, name, detail, color, ball, under }, n) => {
-      const at = linkTo(key), item: HTMLElement = make(at ? 'a' : 'button', under ? 'under' : ''), picture = make('i');
+    all.append(...entries.map(({ key, name, detail, kind: sort = '', color, ball, under, drawing }, n) => {
+      const at = linkTo(key), item: HTMLElement = make(at ? 'a' : 'button', under ? 'under' : ''), picture = make('i', drawing ? 'drawn' : '');
+      if (drawing) picture.innerHTML = drawing;
       if (at) (item as HTMLAnchorElement).href = at;
       item.style.setProperty('--n', String(Math.min(n, 12)));
       item.dataset.key = key;
-      item.dataset.name = plain(`${name} ${key}`);
+      item.dataset.name = plain(`${name} ${sort} ${key}`);
       if (color) picture.style.setProperty('--c', color);
       // Pictures of a closed kind are not fetched.
       if (ball) picture.dataset.ball = ballOf(ball);
@@ -253,7 +256,7 @@ export function buildIndex(chapters: () => Chapter[], go: (key: string, part: Pa
 }
 
 /** What stands for a kind: the planets in a row, or one of its kind. */
-const ROW = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'], FACES = ['webb', 'm42', 'm51'];
+const ROW = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'], FACES = ['webb', 'apollo11', 'm42', 'm51', 'Ori'];
 
 let marked = '';
 /** Marks where the journey is. */

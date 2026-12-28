@@ -1,0 +1,49 @@
+/* What cannot be translated (`scripts/old.mjs`) and is said once more for old browsers, after the style sheet itself. */
+
+/* No glass behind a page or a note, so that what lies there does not show through. */
+:root { --sheet: rgb(14 17 23 / .96); }
+
+/* Their outlines have corners: rings are drawn as shadows. */
+#list em, .all i, #card .around i { outline: 0 !important; }
+#list em { box-shadow: 0 0 0 4px transparent; }
+#list [aria-current=true] em, .all [aria-current=true] i { box-shadow: 0 0 0 4px #000, 0 0 0 5px var(--accent); }
+[data-mode=stars] #list em { box-shadow: none !important; }
+#card .around i { box-shadow: 0 0 0 3px #000, 0 0 0 4px var(--line-strong); }
+#card .around button:hover i { box-shadow: 0 0 0 3px #000, 0 0 0 4px var(--accent); }
+
+#term:not(.popover-open), [inert] :focus { outline: 0; }
+#term:not(.popover-open) { display: none; }
+#term { z-index: 30; }
+[inert] { pointer-events: none !important; }
+
+/* A button cannot be a grid there: those that hold one thing, or things above each other, are flexible boxes instead. */
+#menu, #full:not([hidden]), .player button, #route .play, [data-mode=roam] #list button { display: flex; align-items: center; justify-content: center; }
+#menu .sign { position: absolute; left: 50%; top: 50%; margin: -12px; }
+#menu .cross { margin: -8.5px; }
+.tabs button, #card .around button, #sizes button { display: flex; flex-direction: column; align-items: center; }
+.tabs button { justify-content: center; }
+.tabs button > * + * { margin-top: 2px; }
+#card .around button > * + * { margin-top: 7px; }
+.albums button { display: flex; }
+.albums button > i { flex: 0 0 40px; margin-right: 12px; }
+.albums button > small { margin-left: auto; }
+#card .seen i:not([style]) + * { margin-left: 0 !important; }
+[data-mode=stars] #list button { display: flex; align-items: center; }
+[data-mode=stars] #list button > * + * { margin-left: 14px; }
+
+/* The browser of a television leaves less than 700 pixels in height, where the distance would lie on the buttons of the card. */
+@media (max-height: 700px) and (min-width: 860.02px) { [data-mode=roam] #where { visibility: hidden; } }
+/* A dialog stands in the middle by itself only in newer browsers. */
+.folio { position: fixed; top: 0; right: 0; bottom: 0; left: 0; height: fit-content; }
+/* `:focus-visible`: only whoever uses the keys sees where they are (`patches.ts`). */
+:focus { outline: 0; }
+.keys :focus { outline: 1px solid var(--accent); outline-offset: 4px; }
+/* The room between two stops of a flight, without a container to measure. */
+#route .stops button { max-width: calc((100vw - 620px) / (var(--count) - 1)); }
+
+/* Without the glass that the program draws elsewhere (`src/old/glass.ts`) the panes have a plain dark ground. */
+#side .pane, #side .bar, #card .sheet { background: rgba(14, 17, 23, .88); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+#side .drop { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+#tour, #card .actions button { background: rgba(20, 24, 32, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+/* A mask over the whole screen is one more picture of that size to fill. */
+body::before { -webkit-mask-image: none !important; }

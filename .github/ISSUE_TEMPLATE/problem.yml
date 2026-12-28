@@ -1,0 +1,30 @@
+name: Something does not work
+description: A page that stays black, stutters, or does something odd
+labels: [bug]
+body:
+  - type: input
+    id: address
+    attributes:
+      label: Address of the page
+      placeholder: https://haruka.pro/saturn/
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: The steps that lead there, and a picture if you have one.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Browser and device
+      placeholder: Safari 26 on an iPad Air
+    validations:
+      required: true
+  - type: dropdown
+    id: webgl
+    attributes:
+      label: Does it also happen with ?webgl at the end of the address?
+      options: ["Yes", "No", "Not tried"]

@@ -1,7 +1,8 @@
 import {
-  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, CustomBlending, DirectionalLight, Group, HemisphereLight, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, type MeshStandardMaterial, NoToneMapping, PCFShadowMap, type Object3D,
+  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, CustomBlending, DirectionalLight, Group, HemisphereLight, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, type MeshStandardMaterial, NoToneMapping, type Object3D,
   OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, ShaderMaterial, type Texture, Vector2, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
+import { complete } from './card/which';
 import { onOnePixel } from './warm';
 import { EARTH, placeAt, type Body } from './bodies';
 import patches from './cape.json';
@@ -40,7 +41,7 @@ const FIRE = 4.3, OFF = 5.2, LENGTH = 28;
 const CLOCK: [number, number][] = [[0, 0], [1.6, Math.log(3.4)], [3.2, Math.log(9.5)], [4.8, Math.log(27)], [6.4, Math.log(66)], [8, Math.log(125)], [9.8, Math.log(250)], [11.8, Math.log(500)]], ONWARD: [number, number][] = [[13.8, Math.log(1_100)], [16, Math.log(4_000)], [18, Math.log(10_000)]];
 /** Height and way along the ground in kilometres after so many seconds: the usual climb of such a rocket, then away from the Earth, or around it. */
 const CLIMB: [number, number][] = [[0, 0], [2.4, 0.011], [8.5, 0.14], [26, 1.3], [65, 10], [124, 46], [249, 125], [499, 175], [1_100, 330]], ALONG: [number, number][] = [[0, 0], [8.5, 0.0004], [26, 0.09], [65, 3.2], [124, 38], [249, 260], [499, 1_350], [1_100, 5_200]];
-const heightAway = logs([...CLIMB, [4_000, 13_000], [10_000, 66_000]], 0.002), heightRound = logs([...CLIMB, [2_500, 400], [10_000, 400]], 0.002);
+const heightAway = logs([...CLIMB, [4_000, 13_000], [10_000, 66_000]], 0.002), heightRound = (high: number) => logs([...CLIMB, [2_500, high], [10_000, high]], 0.002);
 const alongAway = logs([...ALONG, [4_000, 14_500], [10_000, 18_000]], 0.01), alongRound = logs([...ALONG, [2_500, 15_300], [5_000, 33_300], [10_000, 69_300]], 0.01);
 /** Kilometres from the camera to what it looks at: it leaves the ground and does not stop before the whole way is in view. */
 const SPACE = 19.5, WIDE = 6e8;
@@ -126,6 +127,7 @@ export class Launch {
 
   constructor(readonly body: Body, private readonly sharpness: number, private readonly climb?: Climb) {
     this.site = SITES[body.key];
+    this.usual = this.site.near?.round ? heightRound(this.site.near.high ?? 400) : heightAway;
     this.view = retreat(!!this.site.turn, this.site.near, !!climb);
     this.clock = this.timed();
     this.end = this.view.wide;
@@ -170,7 +172,7 @@ export class Launch {
   private placed(s: number) { const at = passedAt(this.climb!, clamp(s, this.climb!.times[0], this.climb!.times.at(-1))).applyQuaternion(this.turned); at.y -= R; return at; }
   get height() { return this.heightAt(this.flown); }
   private heightAt(s: number) { return this.climb && s > SURE[0] ? this.wayAt(s).add(new Vector3(0, R, 0)).length() - R : this.usual(s); }
-  private get usual() { return this.site.near?.round ? heightRound : heightAway; }
+  private readonly usual: (s: number) => number;
   /** Place on the way in the pad's own frame: x east, y up, z south. */
   private wayAt(s: number, out = new Vector3()) {
     const { near } = this.site, known = this.climb ? smooth(SURE[0], SURE[1], s) : 0;
@@ -244,13 +246,13 @@ export class Launch {
   private cold: { scene: Scene; part: Mesh; all: Mesh[] }[] | null = null;
   /** The card only finishes a shader when something is drawn with it: one after the other, on a single pixel. */
   private warm(renderer: WebGLRenderer) {
-    const next = this.cold!.pop();
+    const next = this.cold!.at(-1);
     if (!next) { this.ready = true; return; }
     const { scene, part, all } = next, was = all.map(({ visible }) => visible), culled = part.frustumCulled, { toneMapping } = renderer;
     for (const other of all) other.visible = other === part;
     part.frustumCulled = false;
     if (scene === this.stage) renderer.toneMapping = ACESFilmicToneMapping;
-    onOnePixel(renderer, () => renderer.render(scene, this.camera));
+    if (complete(renderer, () => onOnePixel(renderer, () => renderer.render(scene, this.camera)))) this.cold!.pop();
     renderer.toneMapping = toneMapping;
     all.forEach((other, i) => { other.visible = was[i]; });
     part.frustumCulled = culled;
@@ -463,14 +465,14 @@ export class Launch {
       ship.position.copy(place).sub(eye);
       const ahead = this.wayAt(s + 0.5).sub(this.wayAt(Math.max(0, s - 0.5)));
       ship.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), s > 8 ? ahead.normalize() : new Vector3(0, 1, 0)).slerp(new Quaternion(), 1 - smooth(8, 30, s));
+      // The Space Shuttle turned around itself as soon as it was clear of the tower, and flew on with the orbiter hanging below its tank.
+      if (this.site.rocket === 'shuttle') ship.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (Math.PI / 2 - this.side) * smooth(8, 20, s)));
       pad.standing.position.set(0, TABLE * M, 0).sub(eye);
       pad.arms.forEach((arm, i) => { arm.rotation.y = 1.5 * smooth(FIRE - 0.7 + i * 0.2, FIRE + 0.5 + i * 0.2, t); });
       const flicker = 0.86 + 0.14 * Math.sin(time * 41) * Math.sin(time * 27.3);
       lamps.sun.target.position.copy(pad.standing.position);
       lamps.sun.position.copy(this.sun).multiplyScalar(0.3).add(lamps.sun.target.position);
       // From farther away nobody sees that the shadows stand still.
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = PCFShadowMap;
       renderer.shadowMap.autoUpdate = away < 1.5;
       lamps.sun.intensity = 4.2 * smooth(-0.03, 0.25, this.sun.y) * fade;
       lamps.sky.intensity = mix(0.05, 1.7, day) * fade;
@@ -489,7 +491,7 @@ export class Launch {
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.render(this.stage, camera);
       renderer.toneMapping = NoToneMapping;
-      renderer.shadowMap.enabled = false;
+      renderer.shadowMap.autoUpdate = true;
     } else renderer.clearDepth();
     renderer.render(this.after, camera);
   }

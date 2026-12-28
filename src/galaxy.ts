@@ -15,7 +15,8 @@ export function toward(ra: number, dec: number): Vector3 {
   return new Vector3(x, -y * Math.sin(tilt) + z * Math.cos(tilt), -(y * Math.cos(tilt) + z * Math.sin(tilt)));
 }
 
-const NORTH = toward(192.85948, 27.12825);
+/** Direction of the galactic north. */
+export const NORTH = toward(192.85948, 27.12825);
 /** Galactic centre, in parsecs from the Sun. */
 export const CENTER = toward(266.40499, -28.93617).multiplyScalar(8_178);
 /** Axes with y to a pole and x as near as may be to a direction. */
@@ -56,6 +57,8 @@ export class Galaxy {
   /** Points that a picture of it needs when this many pixels lie between its middle and its edge; more only pile up on each other. */
   private static readonly FULL = 500;
   private static readonly REACH = 15_000;
+  /** For a camera among its stars, which has no distance from a middle: what is nearer than a third of this fades. */
+  static readonly INSIDE = 3_000;
 
   constructor() {
     const next = random(7);
@@ -171,8 +174,8 @@ export class Galaxy {
     renderer.setClearColor(0, 1);
   }
 
-  /** `focus` and `distance` in parsecs. */
-  update(focus: Vector3, distance: number, gain: number, height: number) {
+  /** `focus` and `distance` in parsecs; `fine` makes its stars smaller, which from among them would be soft discs. */
+  update(focus: Vector3, distance: number, gain: number, height: number, fine = 1) {
     this.group.visible = gain > 0.002;
     this.group.position.copy(CENTER).sub(focus).divideScalar(distance);
     this.group.scale.setScalar(1 / distance);
@@ -185,7 +188,7 @@ export class Galaxy {
     for (const { uniforms, blending } of this.materials) {
       uniforms.uGain.value = blending === AdditiveBlending ? gain / share : gain;
       uniforms.uDistance.value = distance;
-      uniforms.uHeight.value = blending === AdditiveBlending ? height : height * this.share;
+      uniforms.uHeight.value = blending === AdditiveBlending ? height * fine : height * this.share;
     }
   }
 }

@@ -1,11 +1,13 @@
 import { CONSTELLATIONS } from './constellations';
 import { SOLAR } from './bodies';
 import { DEEP } from './deep';
+import { FAMOUS, type Famous } from './famous';
+import { LANDINGS, landingOf } from './landings';
 import { en } from './locales/en';
 import type { Words } from './locales/types';
 
 /** Every destination has an address of its own in every language: `/mars/`, `/ja/mars/`. Nothing here needs a page, as the build writes the addresses too. */
-export type Kind = 'body' | 'craft' | 'past' | 'deep' | 'figure';
+export type Kind = 'body' | 'craft' | 'past' | 'star' | 'deep' | 'figure' | 'site';
 export interface Stop { key: string; kind: Kind; slug: string }
 
 /** The first part of an address; the default language has none. */
@@ -16,6 +18,8 @@ const slugOf = (name: string) => name.replace(/\(.*\)/, '').toLowerCase().normal
 const { full }: { full: Partial<Record<string, string>> } = en.seo;
 export const STOPS: Stop[] = [
   ...SOLAR.map(({ key, craft }): Stop => ({ key, kind: craft ? (craft.ended ? 'past' : 'craft') : 'body', slug: slugOf(full[key] ?? en.names[key]) })),
+  ...LANDINGS.map(({ key }): Stop => ({ key, kind: 'site', slug: slugOf(en.landings[key][0]) })),
+  ...Object.entries(FAMOUS).map(([key, latin]): Stop => ({ key, kind: 'star', slug: slugOf(latin) })),
   ...DEEP.map(({ key }): Stop => ({ key, kind: 'deep', slug: slugOf(full[key] ?? en.deep[key][0]) })),
   ...CONSTELLATIONS.map(({ key }): Stop => ({ key, kind: 'figure', slug: `constellations/${slugOf(en.constellations[key][0])}` })),
 ];
@@ -30,15 +34,16 @@ export function read(path: string): { code: Code | null; key: string | null } {
   return { code, key: bySlug.get(slug)?.key ?? null };
 }
 
+const nameOf = (t: Words, key: string) => { const latin = FAMOUS[key as Famous]; return t.starNames[latin] ?? latin; };
 /** Its name as people look for it, in words that need no picture beside them. */
 export function nameIn(t: Words, { key, kind }: Stop): string {
   const { full }: { full: Partial<Record<string, string>> } = t.seo;
-  return full[key] ?? (kind === 'deep' ? t.deep[key][0] : kind === 'figure' ? t.constellations[key][0] : t.names[key]);
+  return full[key] ?? (kind === 'star' ? nameOf(t, key) : kind === 'deep' ? t.deep[key][0] : kind === 'figure' ? t.constellations[key][0] : kind === 'site' ? t.landings[key][0] : t.names[key]);
 }
 export function titleIn(t: Words, key: string | null): string {
   const stop = stopOf(key);
   if (!stop) return `${t.ui.title} – ${t.ui.home}`;
   const name = nameIn(t, stop), { seo } = t;
-  const said = stop.kind === 'deep' ? seo.deep(name, DEEP.find((one) => one.key === stop.key)!.latin) : stop.kind === 'figure' ? seo.figure(name, t.constellations[stop.key][1]) : seo[stop.kind](name);
+  const said = stop.kind === 'deep' ? seo.deep(name, DEEP.find((one) => one.key === stop.key)!.latin) : stop.kind === 'figure' ? seo.figure(name, t.constellations[stop.key][1]) : stop.kind === 'site' ? seo.site(name, t.names[landingOf(stop.key)!.world]) : seo[stop.kind](name);
   return `${said} | ${t.ui.title}`;
 }

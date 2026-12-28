@@ -1,6 +1,7 @@
 /**
  * Pictures for shared links, 1200 × 630: every destination as the page itself draws it, without words.
  * Needs a finished build and Google Chrome, which runs without a window and with a profile of its own: `pnpm cards [key …]`.
+ * Without a graphics card, `ANGLE=swiftshader` lets the processor draw them.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,11 +10,13 @@ import { join } from 'node:path';
 import { preview } from 'vite';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', TABS = 4;
+/** Places where something came down: whoever asks for less motion finds it on the ground already. */
+const LANDED = new Set([...readFileSync('src/landings.ts', 'utf8').matchAll(/\{ key: '(\w+)'/g)].map(([, key]) => key));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const pages = [...readFileSync('dist/sitemap.xml', 'utf8').matchAll(/<loc>https:\/\/[^/]+\/((?!zh-|ja\/)[^<]*)<\/loc>.*?<image:loc>/g)].map(([, path]) => path);
 const server = await preview({ preview: { port: 2462, strictPort: true }, logLevel: 'error' }), site = 'http://localhost:2462/';
 const profile = mkdtempSync(join(tmpdir(), 'cards-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--use-angle=metal', '--hide-scrollbars', '--mute-audio', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--use-angle=${process.env.ANGLE ?? 'metal'}`, ...(process.env.ANGLE ? ['--no-sandbox', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []), '--hide-scrollbars', '--mute-audio', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 try {
   const port = await new Promise((done, fail) => { chrome.on('error', fail); chrome.stderr.on('data', (data) => { const found = /127\.0\.0\.1:(\d+)/.exec(data); if (found) done(found[1]); }); });
   // The page tells the name under which a destination is kept.
@@ -32,13 +35,16 @@ try {
     await ask('Emulation.setFocusEmulationEnabled', { enabled: true });
     for (let next = todo.shift(); next; next = todo.shift()) {
       const [path, key] = next;
+      await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: LANDED.has(key) ? 'reduce' : 'no-preference' }] });
       await ask('Page.navigate', { url: site + path });
+      // The ground of another world shows itself once its shaders are there, which takes the processor long.
+      if (LANDED.has(key)) await ask('Runtime.evaluate', { awaitPromise: true, expression: "new Promise((done) => { const watch = setInterval(() => { if (performance.getEntriesByName('ground').length) { clearInterval(watch); setTimeout(done, 3000); } }, 200); })" });
       // Until nothing has been fetched for a while: then its pictures are there and have faded in.
       await ask('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((done) => { const watch = setInterval(() => {
         const last = Math.max(...performance.getEntriesByType('resource').map((one) => one.responseEnd));
         if (performance.now() > 3500 && performance.now() - last > 2000 || performance.now() > 12000) { clearInterval(watch); done(); }
       }, 100); })` });
-      await ask('Runtime.evaluate', { expression: "document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > :not(#sky), body::before { opacity: 0 !important; transition: none !important }' }))" });
+      await ask('Runtime.evaluate', { expression: "document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > :not(#sky), body::before { opacity: 0 !important; transition: none !important } #tour, #card .actions, #side { display: none !important }' }))" });
       await wait(400);
       const { data } = await ask('Page.captureScreenshot', { format: 'jpeg', quality: 84 });
       writeFileSync(`public/cards/${key}.jpg`, Buffer.from(data, 'base64'));

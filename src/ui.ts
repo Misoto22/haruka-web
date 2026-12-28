@@ -12,6 +12,8 @@ export interface Entry {
   key: string;
   name: string;
   detail: string;
+  /** What sort of thing it is, and its other name, by which it can be found as well. */
+  kind?: string;
   /** Colour of the ball, where there is no picture. */
   color?: string;
   /** Small picture of it, a file in `public/`. */
@@ -93,7 +95,7 @@ export function showList(id: string, entries: Entry[], current: string, choose: 
 }
 
 /** What the row can hold. */
-export type Part = 'planets' | 'crafts' | 'stars' | 'deep' | 'galaxies';
+export type Part = 'planets' | 'crafts' | 'landings' | 'stars' | 'deep' | 'galaxies';
 const parts = [...document.querySelectorAll<HTMLElement>('#parts button')];
 let shownPart = '';
 const underline = underlined(pick('#parts'), '[aria-pressed=true]');
@@ -105,12 +107,14 @@ export function showParts(part: Part) {
 }
 
 /** What goes around the body that a card tells of. */
-export interface Neighbour { name: string; ball: string; go: () => void }
+export interface Neighbour { name: string; ball: string; color?: string; go: () => void }
 
 /** What it is, how much, and the flag of a country beside it. */
 export type Fact = [term: string, value: string, flag?: string];
 /** Who took the pictures of it, and when; a click goes back to that moment. */
 export interface Witness { name: string; tool: string; when: string; craft?: string; go?: () => void }
+/** A button of the card. After most of them something else is shown; one that `stays` leaves the card as it is. */
+export type Action = [text: string, run: () => void, stays?: true];
 type CardWords = Parameters<typeof writeCard>;
 let every: CardWords[] | null = null, last: CardWords[] | null = null;
 export function fillCard(...words: CardWords) {
@@ -137,7 +141,7 @@ function writeSteady(all: CardWords[], now: CardWords) {
 }
 addEventListener('resize', () => { if (last && last.some((words) => words[1] === pick('#card h1').textContent)) writeSteady(last, last[LANGUAGES.findIndex(([code]) => code === language)]); });
 
-function writeCard(eyebrow: string, title: string, about: string, facts: Fact[], actions: [string, () => void][] = [], source?: [string, string], around: Neighbour[] = [], seen?: { how: string; by: Witness[] }) {
+function writeCard(eyebrow: string, title: string, about: string, facts: Fact[], actions: Action[] = [], source?: [string, string], around: Neighbour[] = [], seen?: { how: string; by: Witness[] }) {
   for (const part of card.children as HTMLCollectionOf<HTMLElement>) part.style.minHeight = '';
   pick('#card .seen').replaceChildren(...(seen ? [Object.assign(document.createElement('h2'), { textContent: seen.how }), ...seen.by.map(({ name, tool, when, craft, go }) => {
     const row = document.createElement(go ? 'button' : 'p'), words = document.createElement('span'), date = document.createElement('small');
@@ -149,15 +153,16 @@ function writeCard(eyebrow: string, title: string, about: string, facts: Fact[],
     if (go) row.onclick = go;
     return row;
   })] : []));
-  pick('#card .around').replaceChildren(...around.map(({ name, ball, go }) => {
+  pick('#card .around').replaceChildren(...around.map(({ name, ball, color, go }) => {
     const button = document.createElement('button');
     button.append(document.createElement('i'), name);
-    button.style.setProperty('--ball', ballOf(ball));
+    if (ball) button.style.setProperty('--ball', ballOf(ball)); else button.style.setProperty('--c', color!);
     button.onclick = go;
     return button;
   }));
-  pick('#card .actions').replaceChildren(...actions.map(([text, run]) => {
+  pick('#card .actions').replaceChildren(...actions.map(([text, run, stays]) => {
     const button = document.createElement('button');
+    if (stays) button.dataset.stays = '';
     button.textContent = text;
     button.onclick = run;
     return button;
@@ -203,6 +208,8 @@ export function showLayers(on: Record<string, boolean>, looking: boolean) {
 }
 
 export const showCard = (on: boolean) => card.classList.toggle('away', !on);
+// While it fades it still speaks of the place that is being left.
+card.addEventListener('click', (e) => { if (card.classList.contains('away')) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true });
 
 /** Names on the ruler from the bottom to the top, evenly spaced; they depend on what the view started from. */
 /** Name of a stop, and where it stands on the ruler from 0 to 1. */
@@ -360,7 +367,7 @@ export function drawLabels(labels: Label[], blocked: DOMRect[], limit: number, p
       }
     }
     // Its own point it may touch, but the points of others stay free, as they can be pressed.
-    const free = points.filter((p) => Math.hypot(p.x - at, p.y - level) > 10);
+    const own = left === undefined ? at : (at + left) / 2, free = points.filter((p) => Math.hypot(p.x - own, p.y - level) > 10);
     const fits = ([x, y]: number[]) =>
       !free.some((p) => p.x > x - 7 && p.x < x + width + 7 && Math.abs(p.y - y) < 18) &&
       x >= 0 && y >= 13 && x + width <= innerWidth && y + 13 <= innerHeight && !others.some((t) => x < t[2] && x + width > t[0] && y - 13 < t[3] && y + 13 > t[1]);

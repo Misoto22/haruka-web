@@ -11,3 +11,9 @@ native/Lightyears.xcodeproj
 .terraform
 *.tfplan
 film/
+render/target
+render/build
+render/apple/Sample.xcodeproj
+card/target
+src/card/drawing/
+src/card/translator/

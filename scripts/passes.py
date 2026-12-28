@@ -8,7 +8,8 @@
 
 `ways` are the whole flights of the probes that stay near a planet or the Sun, in AU around the Sun.
 `passes` are the hours around a fly-by as seen from the planet, in days and kilometres, and the speed
-around the Sun before and after it.
+around the Sun before and after it. `free` is the straight way that the probe would have taken past nothing: its point
+nearest to the planet in kilometres, and its direction. How a probe was caught by a planet is told by scripts/orbiters/caught.py.
 """
 
 import json
@@ -22,6 +23,11 @@ OUT = Path(__file__).parent.parent / "src" / "passes.json"
 AU_KM = 149_597_870.7
 RADII = {"venus": 6_052, "earth": 6_371, "jupiter": 69_911, "saturn": 58_232, "uranus": 25_362, "neptune": 24_622, "pluto": 1_188}
 CENTERS = {"venus": 299, "earth": 399, "jupiter": 599, "saturn": 699, "uranus": 799, "neptune": 899, "pluto": 999}
+# In km^3/s^2, from JPL's DE440.
+PULL = {
+    "mercury": 22_031.87, "venus": 324_858.59, "earth": 398_600.44, "mars": 42_828.37, "jupiter": 126_686_531.9, "saturn": 37_931_206.2, "uranus": 5_793_951.3,
+    "neptune": 6_835_099.97, "pluto": 869.6,
+}
 BODIES = {"pioneer10": "-23", "pioneer11": "-24", "voyager2": "-32", "voyager1": "-31", "newHorizons": "-98", "junoProbe": "-61", "parker": "-96"}
 # Whole ways that src/crafts.json does not hold: the first day that Horizons knows, and the step.
 WAYS = {"junoProbe": ("2011-08-06", "5d"), "parker": ("2018-08-13", "4h")}
@@ -33,11 +39,9 @@ PASSES = {
     "voyager1": [("jupiter", "1979-03-05", 14), ("saturn", "1980-11-12", 16)],
     "voyager2": [("jupiter", "1979-07-09", 12), ("saturn", "1981-08-26", 14), ("uranus", "1986-01-24", 16), ("neptune", "1989-08-25", 19)],
     "newHorizons": [("jupiter", "2007-02-28", 20), ("pluto", "2015-07-14", 14)],
-    "junoProbe": [("earth", "2013-10-09", 11), ("jupiter", "2016-07-05", 14)],
+    "junoProbe": [("earth", "2013-10-09", 11)],
     "parker": [("venus", "2018-10-03", 20), ("venus", "2024-11-06", 20)],
 }
-# Juno was caught: only the hours around its first pass are one way.
-HOURS = {("-61", "jupiter"): 6}
 # Half the points of one fly-by that are asked for. Those that are kept lie so many degrees apart, or so much nearer.
 HALF, TURN, NEARER = 400, 4, 0.06
 
@@ -57,6 +61,22 @@ def sparse(rows: list[list[float]]) -> list[list[float]]:
     return [*kept, rows[-1]]
 
 
+def cross(a: list[float], b: list[float]) -> list[float]:
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def free(row: list[float], planet: str) -> list[float]:
+    """The straight line that a hyperbola comes in along: the planet has already bent the way where the table begins."""
+    r, v, pull = [x * AU_KM for x in row[1:4]], [x * AU_KM / 86_400 for x in row[4:7]], PULL[planet]
+    far, h = math.hypot(*r), cross(r, v)
+    swing = [a / pull - b / far for a, b in zip(cross(v, h), r)]
+    e, turn = math.hypot(*swing), math.hypot(*h)
+    pace = math.sqrt(math.hypot(*v) ** 2 - 2 * pull / far)
+    p, up = [x / e for x in swing], [x / turn for x in h]
+    way = [a / e + b * math.sqrt(1 - 1 / e**2) for a, b in zip(p, cross(up, p))]
+    return [*(round(x * turn / pace) for x in cross(way, up)), *(round(x, 6) for x in way)]
+
+
 def passed(body: str, planet: str, day: str, speed: float) -> dict[str, object]:
     center, middle = f"500@{CENTERS[planet]}", date.fromisoformat(day)
     near = lambda rows: min(rows, key=lambda row: math.hypot(*row[1:4]))
@@ -64,7 +84,6 @@ def passed(body: str, planet: str, day: str, speed: float) -> dict[str, object]:
     jd, *_ = closest = near(table(body, center, "VECTORS", stamp(jd - step), stamp(jd + step), "1m"))
     away = math.hypot(*closest[1:4]) * AU_KM
     half = max(22 * RADII[planet], 4 * away) / speed / 86_400
-    half = HOURS[body, planet] / 24 if (body, planet) in HOURS else half
     minutes = max(1, round(half * 1440 / HALF))
     half = minutes * int(half * 1440 / minutes) / 1440
     rows = table(body, center, "VECTORS", stamp(jd - half), stamp(jd + half + 1e-4), f"{minutes}m")
@@ -72,7 +91,7 @@ def passed(body: str, planet: str, day: str, speed: float) -> dict[str, object]:
     pace = [round(math.hypot(*row[4:7]) * AU_KM / 86_400, 1) for row in around]
     points = sparse([[round(row[0] - jd, 5), *(round(v * AU_KM) for v in row[1:4])] for row in rows])
     print(planet, stamp(jd), round(away), "km", len(rows), "->", len(points), "points", pace, "km/s", flush=True)
-    return {"planet": planet, "at": round(jd - J2000, 5), "away": round(away), "half": round(half, 5), "pace": pace, "points": points}
+    return {"planet": planet, "at": round(jd - J2000, 5), "away": round(away), "half": round(half, 5), "pace": pace, "free": free(rows[0], planet), "points": points}
 
 
 def main() -> None:

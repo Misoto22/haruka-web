@@ -1,0 +1,38 @@
+/* What every page shares: this one, the plain pages and the pages for errors (`scripts/tokens.mjs`). */
+:root {
+  color-scheme: dark;
+  /* The blue of the icon (`scripts/icon.py`), light enough for words on black. */
+  --accent: #6ea8ff;
+  --pale: #bdd6ff;
+  --on-accent: #04122e;
+  /* Words, from the strongest to the weakest. */
+  --bright: #fff;
+  --soft: rgb(255 255 255 / .8);
+  --dim: rgb(255 255 255 / .62);
+  --faint: rgb(255 255 255 / .5);
+  /* Surfaces: at rest, under the pointer, switched on or held by a button; and what is sunk into the glass. */
+  --tile: rgb(255 255 255 / .06);
+  --quiet: rgb(255 255 255 / .1);
+  --raised: rgb(255 255 255 / .13);
+  --well: rgb(0 0 0 / .2);
+  /* Hairlines. */
+  --line: rgb(255 255 255 / .14);
+  --line-strong: rgb(255 255 255 / .3);
+  /* Letters, up to the size of a small heading; the large names follow the window. */
+  --text-xs: 12px;
+  --text-s: 14px;
+  --text-m: 16px;
+  --text-l: 18px;
+  --text-xl: 22px;
+  /* Corners, from a small picture to a pane; a pill is round at its ends whatever its height. */
+  --corner-xs: 6px;
+  --corner-s: 12px;
+  --corner-m: 18px;
+  --corner-l: 24px;
+  --corner-xl: 32px;
+  --pill: 999px;
+}
+/* The same character is drawn differently in Chinese and in Japanese, so each language names its own fonts. */
+:root, [lang] { --font: "Helvetica Neue", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; font-family: var(--font); }
+[lang=zh-Hant] { --font: "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+[lang=ja] { --font: "Helvetica Neue", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }

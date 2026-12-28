@@ -41,7 +41,7 @@ card.addEventListener('click', (e) => {
   const on = (e.target as Element).closest('a, button');
   if (on === button || (!on && !isOpen())) fold(!isOpen());
   // Something else is shown next.
-  else if (on?.closest('.around, .actions, .seen')) fold(false);
+  else if (on?.closest('.around, .actions, .seen') && !on.hasAttribute('data-stays')) fold(false);
 });
 pull(card, isOpen, () => fold(false));
 pick('#sky').addEventListener('pointerdown', () => fold(false));

@@ -1,0 +1,7 @@
+[
+  {"key":"sgra","at":[266.40499,-28.93617,8178],"music":"horizons","mass":4300000.0,"inner":3,"outer":13,"thick":0.011,"dense":1,"flow":2.6,"grain":1,"bright":1,"shift":0.35,"tints":["#b8380a","#ff8c38","#ffe2b8"],"roll":-0.14,"pitch":0.1,"away":34,"radius":0.145,"glow":1},
+  {"key":"cygx1","at":[299.5903,35.2016,2220],"music":"decoherence","mass":21,"inner":3,"outer":10,"thick":0.02,"dense":0.9,"flow":4.5,"grain":1.25,"bright":0.95,"shift":0.6,"tints":["#1f46d0","#6f9dff","#e6efff"],"roll":0.2,"pitch":0.13,"away":34,"radius":0.135,"glow":1.1,"star":{"color":"#7fa8ff","wide":2,"right":4.9,"up":3.7}},
+  {"key":"gaiabh1","at":[262.1712,-0.581,478],"music":"the-spaces-between","mass":9.3,"inner":3,"outer":9,"thick":0.014,"dense":0,"flow":1,"grain":1,"bright":0,"shift":0.3,"tints":["#c4400e","#ff9440","#ffe9c9"],"roll":0,"pitch":0.13,"away":34,"radius":0.08,"glow":1,"star":{"color":"#ffe9c0","wide":0.75,"right":0.22,"up":0.34}},
+  {"key":"m87star","at":[187.706,12.3911,16800000],"music":"katabasis","mass":6500000000.0,"inner":3,"outer":14,"thick":0.03,"dense":1,"flow":0.9,"grain":0.8,"bright":0.9,"shift":0.55,"tints":["#a8280a","#ff7a26","#ffdca8"],"roll":0.24,"pitch":0.2,"away":34,"radius":0.13,"glow":1.1,"jet":2},
+  {"key":"ton618","at":[187.1038,31.4772,5590000000],"music":"emergent","mass":40700000000.0,"inner":3,"outer":19,"thick":0.02,"dense":1.5,"flow":0.8,"grain":1.1,"bright":1,"shift":0.45,"tints":["#c8601c","#ffcc96","#faf6ff"],"roll":-0.3,"pitch":0.12,"away":44,"radius":0.105,"glow":1.6}
+]

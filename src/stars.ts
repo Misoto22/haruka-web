@@ -1,14 +1,16 @@
+import { ask } from './ask';
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import { shade, unpack } from './core';
+import { smooth } from './curves';
+import { famousOf } from './famous';
+import type { Make } from './globe';
 import { t } from './i18n';
 import { PC_LY } from './bodies';
 
 export const starName = (latin: string) => t.starNames[latin] ?? latin;
 
-export const FAMOUS = ['Proxima Centauri', 'Sirius', 'Vega', 'Arcturus', 'Aldebaran', 'Polaris', 'Antares', 'Betelgeuse', 'Rigel', 'Deneb'];
-
-/** Where the catalogue gives the type of a fainter companion, or an outdated one. */
-const SPECTRA: Record<string, string> = { Capella: 'G8III', Dubhe: 'K0III', Izar: 'K0II', Dabih: 'K0II', Mebsuta: 'G8Ib', Sadalbari: 'G8III' };
+/** Where the catalogue gives the type of a fainter companion, an outdated one, or one with notes in it. */
+const SPECTRA: Record<string, string> = { Sirius: 'A1V', Vega: 'A0V', Polaris: 'F7Ib', Capella: 'G8III', Dubhe: 'K0III', Izar: 'K0II', Dabih: 'K0II', Mebsuta: 'G8Ib', Sadalbari: 'G8III' };
 
 /** Surface temperatures of the hottest and coolest types, where colour says little. */
 const HEAT: Record<string, [number, number][]> = {
@@ -25,8 +27,24 @@ function heatOf(spectrum: string): number | null {
   return from + ((to - from) * (at - a)) / (b - a);
 }
 
+/** How much wider these are at the equator than from pole to pole, because they spin so fast. */
+const FLAT: Record<string, number> = { Vega: 0.16, Altair: 0.2, Regulus: 0.24, Achernar: 0.26 };
+
+/** What a star looks like, from its size and heat. */
+export function makeOf({ index, size, kelvin, flat }: Star): Make {
+  return {
+    giant: smooth(Math.log(60), Math.log(400), Math.log(size)), seed: index % 97,
+    // The thinner the outer layers, the wider the cells.
+    cell: Math.min(1.5, Math.max(0.5, size ** -0.16)), calm: 0.85 * smooth(7_000, 9_500, kelvin),
+    // Small red stars are active and spotted.
+    spots: size < 0.8 ? 1 - smooth(3_300, 4_200, kelvin) : 0, flat,
+  };
+}
+
 export interface Star {
   index: number;
+  /** What its address, its row and the counting of visits go by. */
+  key: string;
   readonly name: string;
   /** Second name: the international one, or the catalogue number. */
   readonly latin: string;
@@ -38,6 +56,7 @@ export interface Star {
   suns: number;
   /** Radius in Suns, worked out from brightness and colour. */
   size: number;
+  flat: number;
   spectrum: string;
 }
 
@@ -85,14 +104,9 @@ export class Catalogue {
 
   /** Resolves with the stars that the naked eye sees, the named ones and those of the constellations; the others follow. */
   static async load(): Promise<Catalogue> {
-    const get = async (file: string, priority: RequestPriority) => {
-      const answer = await fetch(`${import.meta.env.BASE_URL}${file}`, { priority });
-      if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-      return answer;
-    };
     const unpacked = async (name: string, priority: RequestPriority) =>
-      new Uint8Array(await new Response((await get(`stars-${name}.bin`, priority)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    const [blob, meta] = await Promise.all([unpacked('near', 'high'), get('stars.json', 'high').then((r) => r.json() as Promise<Meta>)]);
+      new Uint8Array(await new Response(new Response(await ask(`stars-${name}.bin`, priority)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const [blob, meta] = await Promise.all([unpacked('near', 'high'), ask('stars.json', 'high').then((file) => new Response(file).json() as Promise<Meta>)]);
     const catalogue = new Catalogue(meta);
     catalogue.add(blob);
     void unpacked('far', 'low').then((rest) => catalogue.add(rest), (error: unknown) => console.warn('the faint stars did not load', error));
@@ -131,14 +145,14 @@ export class Catalogue {
     const unseen = -8.499 * x ** 4 + 13.421 * x ** 3 - 8.131 * x ** 2 - 3.901 * x - 0.438;
     const size = Math.sqrt(suns * 10 ** (-0.4 * (unseen + 0.08))) * (5772 / kelvin) ** 2;
     return {
-      index, at,
+      index, at, key: (known && famousOf(known.latin)) ?? `star-${index}`,
       get name() { return known ? starName(known.latin) : number(); },
       get latin() { return known ? (starName(known.latin) === known.latin ? number() : known.latin) : t.ui.star; },
       lightYears: at.length() * PC_LY,
       magnitude: this.magnitudes[index],
       color: `#${new Color(...shade(this.shades[index])).getHexString('srgb-linear')}`,
       kelvin, suns,
-      size: Math.min(1_500, Math.max(0.008, size)),
+      size: Math.min(1_500, Math.max(0.008, size)), flat: (known && FLAT[known.latin]) ?? 0,
       spectrum,
     };
   }

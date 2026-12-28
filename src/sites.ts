@@ -16,8 +16,8 @@ export interface Site {
   heading?: number;
   /** How the probe is turned inside the nose, through which one can see it at first; left out where it was folded or in a cargo bay. */
   turn?: [number, number, number];
-  /** Where it stays near the Earth there is no way through the solar system to tell: how many kilometres around the Earth to show at the end, whether the rocket itself went into orbit, and whether its way goes on after the launch. */
-  near?: { reach: number; round: boolean; on?: boolean };
+  /** Where it stays near the Earth there is no way through the solar system to tell: how many kilometres around the Earth to show at the end, whether the rocket itself went into orbit and how many kilometres up (400 if left out), and whether its way goes on after the launch. */
+  near?: { reach: number; round: boolean; high?: number; on?: boolean };
 }
 const LC41 = { pad: [28.58345, -80.58297], ground: 'lc41', port: 'cape', complex: 'LC-41', flags: ['us'], turn: [0, 0, 0] } satisfies Partial<Site>;
 const SLC17B = { pad: [28.446, -80.5656], ground: 'slc17', port: 'cape', complex: 'SLC-17B', flags: ['us'], rocket: 'delta2' } satisfies Partial<Site>;
@@ -25,7 +25,7 @@ const LC39B = { pad: [28.62722, -80.62083], ground: 'lc39b', port: 'kennedy', co
 /** Where and when they left, in universal time. */
 export const SITES: Record<string, Site> = {
   iss: { pad: [46.0708, 62.9847], ground: 'site81', port: 'baikonur', complex: '81/23', at: '1998-11-20T06:40Z', rocket: 'proton', flags: ['kz', 'ru'], heading: 63, near: { reach: 2.6e4, round: true } },
-  hubble: { ...LC39B, at: '1990-04-24T12:33Z', near: { reach: 2.6e4, round: true } },
+  hubble: { ...LC39B, at: '1990-04-24T12:33Z', near: { reach: 2.6e4, round: true, high: 612 } },
   chandra: { ...LC39B, at: '1999-07-23T04:31Z', near: { reach: 4.2e5, round: false } },
   webb: { pad: [5.2403, -52.7685], ground: 'ela3', port: 'kourou', complex: 'ELA-3', at: '2021-12-25T12:20Z', rocket: 'ariane5', flags: ['fr', 'eu'], near: { reach: 5e6, round: false, on: true } },
   parker: { pad: [28.5318, -80.565], ground: 'slc37', port: 'cape', complex: 'SLC-37B', at: '2018-08-12T07:31Z', rocket: 'delta4Heavy', flags: ['us'], turn: [0, 0, 0] },

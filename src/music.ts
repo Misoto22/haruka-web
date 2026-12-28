@@ -1,9 +1,11 @@
+import holes from '../data/holes.json';
 import { count } from './count';
 import { clamp } from './curves';
 import { onLanguage, t } from './i18n';
 import { sign } from './icons';
 import { drag, wheel } from './range';
 import { pick } from './ui';
+import { HOST, THEME, WORLDS } from './worlds';
 
 interface Track { key: string; title?: string; by: string; seconds: number; cover?: string }
 /** What can be heard. The track after the last one is the first of the same album. */
@@ -13,6 +15,14 @@ export const ALBUMS = {
     { key: 'aurora', title: 'Aurora', by: 'Scott Buckley', seconds: 499 },
     { key: 'shadows-and-dust', title: 'Shadows and Dust', by: 'Scott Buckley', seconds: 408 },
     { key: 'the-spaces-between', title: 'The Spaces Between', by: 'Scott Buckley', seconds: 261 },
+    { key: 'aphelion', title: 'Aphelion', by: 'Scott Buckley', seconds: 422 },
+  ],
+  /** For the black holes, by the same composer under the same licence. */
+  holes: [
+    { key: 'horizons', title: 'Horizons', by: 'Scott Buckley', seconds: 293 },
+    { key: 'katabasis', title: 'Katabasis', by: 'Scott Buckley', seconds: 590 },
+    { key: 'decoherence', title: 'Decoherence', by: 'Scott Buckley', seconds: 618 },
+    { key: 'emergent', title: 'Emergent', by: 'Scott Buckley', seconds: 231 },
   ],
   /** What the Voyagers carry: the greetings and sounds themselves, and three of the pieces in other recordings that may be used freely. */
   record: [
@@ -23,6 +33,8 @@ export const ALBUMS = {
     { key: 'record-beethoven', by: 'Musopen', seconds: 500, cover: 'plaque' },
   ],
 } satisfies Record<string, Track[]>;
+/** What each black hole, the pulsar and the worlds of another star are heard with, once somebody asks for it. The quiet hole has the quietest piece. */
+const THEMES = Object.fromEntries([...holes.map(({ key, music }) => [key, music]), ['crabpulsar', 'decoherence'], ...[HOST, ...WORLDS].map(({ key }) => [key, THEME])]);
 type Album = keyof typeof ALBUMS;
 const NAMES = Object.keys(ALBUMS) as Album[], ALL: Track[] = NAMES.flatMap((name): Track[] => ALBUMS[name]);
 const albumOf = (key: string) => NAMES.find((name) => ALBUMS[name].some((track) => track.key === key))!;
@@ -30,7 +42,19 @@ const titleOf = ({ key, title }: Track) => title ?? t.record[key.slice('record-'
 
 /** Puts the cover of a track into a box. Those without one of their own are called like the track. */
 export const coverOf = (cover: string) => `url("${import.meta.env.BASE_URL}music/covers/${cover}.webp")`;
-const wear = (box: HTMLElement, { key, cover = key }: Track) => { box.style.setProperty('--ball', coverOf(cover)); };
+const wear = (box: HTMLElement, { key, cover = key }: Track) => { box.dataset.cover = coverOf(cover); if (looked) dressed(box); };
+const dressed = (box: HTMLElement) => box.style.setProperty('--ball', box.dataset.cover!);
+/** The covers are fetched when the page with the music first comes into view: at the start the line belongs to the sky. */
+let looked = false;
+{
+  const page = pick('#page-hear'), watch = new IntersectionObserver((all) => {
+    if (!all.some(({ isIntersecting }) => isIntersecting)) return;
+    looked = true;
+    watch.disconnect();
+    page.querySelectorAll<HTMLElement>('[data-cover]').forEach(dressed);
+  });
+  watch.observe(page);
+}
 
 const KEY = 'lightyears.music';
 /** Seconds in which the music comes and goes, and in which one track gives way to another. */
@@ -38,9 +62,10 @@ const COMES = 2.5, GOES = 0.8, TURNS = 0.35;
 interface Now { on: boolean; track: string }
 const kept = { volume: 0.6 };
 let now: Now = { on: false, track: ALL[0].key };
-/** What was on before the record was asked for on board a Voyager, to go back to. */
+/** What was on before the music of a place was asked for there, to go back to. */
 let before: Now | null = null;
-let aboard = false;
+/** The piece that belongs to where one is: on board a Voyager its record, beside a black hole or around another star a theme of its own. */
+let local: string | null = null;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<typeof kept & Now>;
   if (typeof saved.on === 'boolean') now.on = saved.on;
@@ -54,7 +79,23 @@ let player: { audio: HTMLAudioElement; context: AudioContext; gain: GainNode; ea
 /** Where each track was left. */
 const left = new Map<string, number>();
 let loaded = '', pending = 0, failed = false;
+/** How often a track had to be asked for anew, and when each one was. */
+let asked = 0;
+const askedAt = new Map<string, number>();
 
+/** Tracks that the service worker has kept as a whole. */
+const whole = new Set<string>();
+async function look() {
+  try {
+    for (const { url } of await (await caches.open('lightyears')).keys()) {
+      const track = /\/music\/([\w-]+)\.m4a/.exec(url)?.[1];
+      if (track) whole.add(track);
+    }
+  } catch { /* no such place in this browser */ }
+}
+void look();
+/** It also says whether the kept copy is wanted: a player breaks off when one sound comes from two places (`src/worker.js`). */
+const addressOf = (track: string) => `${import.meta.env.BASE_URL}music/${track}.m4a${whole.has(track) && navigator.serviceWorker?.controller ? '?kept' : ''}`;
 function ready() {
   if (player) return player;
   const audio = new Audio(), context = new AudioContext(), gain = context.createGain(), ear = context.createAnalyser();
@@ -67,7 +108,19 @@ function ready() {
   source.connect(gain).connect(context.destination);
   audio.onended = () => { left.delete(loaded); step(1); };
   audio.ontimeupdate = tick;
-  audio.onerror = () => { failed = true; now.on = false; show(); };
+  audio.onerror = () => {
+    // A player that has kept a part of the sound may refuse the rest of it from elsewhere; under another address it begins afresh.
+    if (loaded && performance.now() - (askedAt.get(loaded) ?? -Infinity) > 1_500) {
+      askedAt.set(loaded, performance.now());
+      const at = audio.currentTime || (left.get(loaded) ?? 0);
+      const address = addressOf(loaded);
+      audio.src = `${address}${address.includes('?') ? '&' : '?'}${++asked}`;
+      audio.currentTime = at;
+      if (now.on) audio.play().catch(() => undefined);
+      return;
+    }
+    failed = true; now.on = false; show();
+  };
   return player = { audio, context, gain, ear };
 }
 
@@ -99,8 +152,9 @@ function start() {
   if (loaded !== now.track) {
     if (loaded && !audio.ended) left.set(loaded, audio.currentTime);
     loaded = now.track;
-    audio.src = `${import.meta.env.BASE_URL}music/${loaded}.m4a`;
+    audio.src = addressOf(loaded);
     audio.currentTime = left.get(loaded) ?? 0;
+    void look();
   }
   // Refused until the page has been touched; the first touch then tries again.
   count('use', 'music');
@@ -117,11 +171,13 @@ function turn(on = !now.on) {
   now.on = on;
   change();
 }
-/** Whoever asks for another track wants to hear it. Other music chosen on board stays on afterwards. */
+/** Whether a track is what the place offers; the record is one thing with several parts. */
+const isLocal = (track: string) => track === local || (!!local && albumOf(track) === 'record' && albumOf(local) === 'record');
+/** Whoever asks for another track wants to hear it. Other music chosen there stays on afterwards. */
 function choose(track: string) {
   if (track === now.track) return turn();
   now = { on: true, track };
-  if (before && albumOf(track) !== 'record') before = null;
+  if (before && !isLocal(track)) before = null;
   change();
 }
 const step = (by: number) => {
@@ -130,11 +186,11 @@ const step = (by: number) => {
   change();
 };
 play.onclick = () => turn();
-/** The record on board begins when somebody touches it, never by itself. */
+/** The music of a place begins when somebody touches it, never by itself. */
 heard.onclick = () => {
-  if (albumOf(now.track) === 'record') return turn();
-  before = { ...now };
-  now = { on: true, track: ALBUMS.record[0].key };
+  if (!local || isLocal(now.track)) return turn();
+  before ??= { ...now };
+  now = { on: true, track: local };
   change();
 };
 part('.before').onclick = () => step(-1);
@@ -217,7 +273,7 @@ function list() {
 }
 
 function show() {
-  const track = ALL.find(({ key }) => key === now.track)!, label = now.on ? t.ui.pause : t.ui.play, isRecord = albumOf(now.track) === 'record';
+  const track = ALL.find(({ key }) => key === now.track)!, label = now.on ? t.ui.pause : t.ui.play, here = isLocal(now.track);
   play.replaceChildren(sign(now.on ? 'pause' : 'play'));
   play.ariaLabel = label;
   wear(part('.heading .cover'), track);
@@ -230,19 +286,27 @@ function show() {
     row.classList.toggle('sounding', row.dataset.track === now.track && now.on);
   }
   if (now.on) dance();
-  heard.hidden = !aboard;
-  heard.classList.toggle('sounding', now.on && isRecord);
-  heard.ariaLabel = isRecord ? label : t.ui.play;
-  pick('#card .heard b').textContent = t.albums.record;
-  pick('#card .heard small').textContent = titleOf(isRecord ? track : ALBUMS.record[0]);
+  heard.hidden = !local;
+  heard.classList.toggle('sounding', now.on && here);
+  heard.ariaLabel = here ? label : t.ui.play;
+  if (local) {
+    pick('#card .heard b').textContent = local === THEME ? HOST.latin : t.albums[albumOf(local)];
+    pick('#card .heard i').style.backgroundImage = coverOf(ALL.find(({ key }) => key === local)!.cover ?? local);
+    pick('#card .heard small').textContent = titleOf(here ? track : ALL.find(({ key }) => key === local)!);
+  }
   tick();
 }
 
-/** On board a Voyager its record can be heard; whoever leaves hears again what was on. */
-export function board(on: boolean) {
-  if (on === aboard) return;
-  aboard = on;
-  if (!on && before) { now = before; before = null; sound(); }
+/** Some places have music of their own, which can be heard there. From one black hole to the next it goes over into that of the next; whoever leaves hears again what was on. */
+export function board(key: string) {
+  const own = key.startsWith('voyager') ? ALBUMS.record[0].key : THEMES[key] ?? null;
+  if (own === local) return;
+  local = own;
+  if (before && !(own && isLocal(now.track))) {
+    if (own) now = { ...now, track: own };
+    else { now = before; before = null; }
+    sound();
+  }
   show();
 }
 

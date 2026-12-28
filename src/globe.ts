@@ -1,10 +1,13 @@
+import type { Card } from './card/card';
 import {
-  AdditiveBlending, BackSide, Color, Data3DTexture, DoubleSide, ExternalTexture, Group, Mesh, PerspectiveCamera, LinearFilter, Quaternion, RedFormat, RepeatWrapping, RingGeometry, Scene, ShaderMaterial,
-  SphereGeometry, type Texture, Vector3, type WebGLRenderer,
+  AdditiveBlending, BackSide, ClampToEdgeWrapping, Color, Data3DTexture, DoubleSide, ExternalTexture, Group, Mesh, PerspectiveCamera, PlaneGeometry, LinearFilter, LinearMipmapLinearFilter, Quaternion, RedFormat, RepeatWrapping, RingGeometry, Scene, ShaderMaterial,
+  SphereGeometry, type Texture, Vector2, Vector3, type WebGLRenderer,
 } from 'three';
+import { ask } from './ask';
+import { cardOf } from './card/which';
 import { SUN, type Body } from './bodies';
-import { smooth } from './curves';
-import { AURORA_FRAGMENT, GLOBE_VERTEX, HALO_FRAGMENT, PLANET_FRAGMENT, RING_FRAGMENT, STAR_FRAGMENT } from './glsl';
+import { mix, smooth } from './curves';
+import { AURORA_FRAGMENT, GLOBE_VERTEX, HALO_FRAGMENT, PLANET_FRAGMENT, GEYSER_FRAGMENT, GEYSER_VERTEX, RING_FRAGMENT, STAR_FRAGMENT, STAR_VERTEX } from './glsl';
 
 /** Where a globe is drawn: its radius and centre in units of half the screen height. */
 export interface Slot {
@@ -12,6 +15,10 @@ export interface Slot {
   x?: number;
   y: number;
   bright: number;
+  /** How much it covers of what is behind it, up to 1. */
+  solid?: number;
+  /** How much there is of the light around it, up to 1. */
+  glow?: number;
   /** Distance from the middle in radii, for what may be looked at from inside its own ball. */
   away?: number;
   /** The same for the close-up. */
@@ -23,33 +30,68 @@ export interface Model {
   readonly ready: boolean;
   /** Called when a visit begins. */
   face(toward: Vector3, up: Vector3, time: number): void;
+  /** What it draws elsewhere before it can be drawn itself. Called before anything of the picture is there: to leave a picture halfway makes the graphics card write all of it to memory and read it back. */
+  ahead?(renderer: WebGLRenderer, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number): void;
   draw(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number): void;
 }
 
-const waiting: { picture: ImageBitmap; anisotropy: number; plain: boolean; done: (map: Texture) => void }[] = [];
+const waiting: { strips: ImageBitmap[]; width: number; height: number; rows: number; next: number; map?: ExternalTexture; anisotropy: number; plain: boolean; done: (map: Texture) => void }[] = [];
+/** So many pixels go to the graphics card in one frame; the largest map in one piece would hold the picture up. */
+const STRIP = 2 ** 21;
 
 /** Loads a picture from `public/`; a `plain` one holds numbers instead of colours. The browser decodes it away from the page's own thread. */
 export async function mapOf(name: string, anisotropy: number, priority: RequestPriority, plain = false): Promise<Texture> {
-  const answer = await fetch(`${import.meta.env.BASE_URL}${name}.webp`, { priority });
-  if (!answer.ok) throw new Error(String(answer.status));
-  const picture = await createImageBitmap(await answer.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const shape = picture.width / picture.height;
-  return new Promise((done) => { waiting.push({ picture, anisotropy, plain, done: (map) => { map.userData.shape = shape; done(map); } }); });
+  const picture = await createImageBitmap(await ask(`${name}.webp`, priority), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const { width, height } = picture, shape = width / height, rows = Math.ceil(STRIP / width);
+  let strips = [picture];
+  if (height > rows) {
+    strips = await Promise.all(Array.from({ length: Math.ceil(height / rows) }, (_, i) => createImageBitmap(picture, 0, i * rows, width, Math.min(rows, height - i * rows), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })));
+    picture.close();
+  }
+  return new Promise((done) => { waiting.push({ strips, width, height, rows, next: 0, anisotropy, plain, done: (map) => { map.userData.shape = shape; done(map); } }); });
 }
 
 /** Puts a picture on the graphics card. three.js would reserve the room first and fill it afterwards, which takes ten times as long. */
 export function sent(renderer: WebGLRenderer, picture: ImageBitmap, anisotropy: number, coloured = true, repeats = false, single = false): ExternalTexture {
-  const gl = renderer.getContext() as WebGL2RenderingContext, texture = gl.createTexture();
-  renderer.state.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, single ? gl.R8 : coloured ? gl.SRGB8_ALPHA8 : gl.RGBA8, single ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, picture);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, repeats ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
-  if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
+  const card = cardOf(renderer);
+  if (card) {
+    const map = pasted(card, picture.width, picture.height, anisotropy, coloured, single, repeats);
+    card.pasting.paste(idOf(map), picture, 0);
+    card.pasting.end(idOf(map));
+    return map;
+  }
+  const map = begun(renderer, anisotropy, repeats), gl = renderer.getContext() as WebGL2RenderingContext;
+  onto(renderer, map, () => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, ...kindOf(gl, coloured, single), gl.UNSIGNED_BYTE, picture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  });
+  return map;
+}
+/** The same where the card draws. */
+function pasted({ pasting }: Card, width: number, height: number, anisotropy: number, coloured: boolean, single: boolean, repeats = false): ExternalTexture {
+  const id = pasting.begin(width, height, coloured, single), map = new ExternalTexture(id as unknown as WebGLTexture), wrap = repeats ? RepeatWrapping : ClampToEdgeWrapping;
+  Object.assign(map, { wrapS: wrap, wrapT: wrap, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy });
+  map.addEventListener('dispose', () => pasting.drop(id));
+  return map;
+}
+const idOf = (map: ExternalTexture) => map.sourceTexture as unknown as number;
+const kindOf = (gl: WebGL2RenderingContext, coloured: boolean, single: boolean) => [single ? gl.R8 : coloured ? gl.SRGB8_ALPHA8 : gl.RGBA8, single ? gl.RED : gl.RGBA] as const;
+function onto(renderer: WebGLRenderer, map: ExternalTexture, work: () => void) {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  renderer.state.bindTexture(gl.TEXTURE_2D, map.sourceTexture as WebGLTexture);
+  work();
   renderer.state.unbindTexture();
-  const map = new ExternalTexture(texture);
+}
+/** A texture with nothing in it yet. */
+function begun(renderer: WebGLRenderer, anisotropy: number, repeats = false): ExternalTexture {
+  const gl = renderer.getContext() as WebGL2RenderingContext, texture = gl.createTexture(), map = new ExternalTexture(texture);
+  onto(renderer, map, () => {
+    for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, repeats ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
+  });
   map.addEventListener('dispose', () => gl.deleteTexture(texture));
   return map;
 }
@@ -63,6 +105,8 @@ export class Surface {
   /** How steep the ground is: towards the east in the upper half, towards the north in the lower. Comes with the large one. */
   readonly relief = { value: null as Texture | null };
   readonly rough = { value: 0 };
+  /** How much roughness is drawn into it beyond its map, where 1 is the Moon's. */
+  roughness = 1;
   private small: Texture | null = null;
   private large: Texture | null = null;
   private asked = false;
@@ -77,14 +121,16 @@ export class Surface {
   private begin() {
     if (this.begun) return;
     this.begun = true;
-    void this.load(this.first, 'low', (map) => { this.small = map; if (!this.large) this.map.value = map; });
+    void this.load(this.first, 'low', (map) => { this.small = map; if (!this.large) this.map.value = map; }, false,
+      // Whoever still waits for it asks again later.
+      () => setTimeout(() => { this.begun = false; }, 10_000));
   }
 
   get ready() { this.begin(); return !!this.map.value; }
 
   /** On a slow line, what is looked at goes before what may be looked at later. */
-  private load(name: string, priority: RequestPriority, done: (map: Texture) => void, plain = false) {
-    return mapOf(name, this.anisotropy, priority, plain).then(done, (error: unknown) => console.warn(`picture ${name} did not load`, error));
+  private load(name: string, priority: RequestPriority, done: (map: Texture) => void, plain = false, lost?: () => void) {
+    return mapOf(name, this.anisotropy, priority, plain).then(done, (error: unknown) => { console.warn(`picture ${name} did not load`, error); lost?.(); });
   }
 
   sharpen() {
@@ -101,11 +147,11 @@ export class Surface {
       // It may have been left again while it was on its way.
       if (!open.includes(this)) { map.dispose(); return; }
       this.large = this.map.value = map;
-    });
+    }, false, () => { this.asked = false; });
     if (this.slopes) void this.load(this.slopes, 'high', (map) => {
       if (this.relief.value || !open.includes(this)) { map.dispose(); return; }
       this.relief.value = map;
-      this.rough.value = 1;
+      this.rough.value = this.roughness;
     }, true);
   }
 
@@ -149,8 +195,13 @@ const sphere = new SphereGeometry(1, 160, 96);
 const shell = new SphereGeometry(1.7, 64, 40);
 const curtain = new SphereGeometry(1.044, 96, 64);
 const Y = new Vector3(0, 1, 0);
-/** Over the viewer's shoulder, so that a close-up is never dark; a world with lamps shows some of its night, unless it fills the view behind a spacecraft. */
-const SHOULDER = new Vector3(-0.22, 0.86, 0.46).normalize(), EVENING = new Vector3(-0.93, 0.08, 0.1).normalize();
+/**
+ * Where the Sun stands in the picture. From the side a world is a ball with a day and a night, and one with lamps shows
+ * more of its night. Behind a spacecraft it fills the view, and the light comes over the viewer's shoulder, so that it is never dark.
+ */
+const SHOULDER = new Vector3(-0.22, 0.86, 0.46).normalize(), SIDE = new Vector3(-0.89, 0.36, 0.02).normalize(), EVENING = new Vector3(-0.93, 0.08, 0.1).normalize();
+/** Light from the side reaches less of the ground that is in view, so it is that much stronger. */
+const KEY = 1.5;
 
 /** Random values at the corners of a grid, by the formula of `hash` in the shaders; the graphics card blends between them. */
 const NOISE_SIDE = 64, part = (v: number) => v - Math.floor(v);
@@ -160,12 +211,16 @@ const cornerOf = (i: number) => {
   x += all; y += all; z += all;
   return part((x + y) * z);
 };
-const noise = new Data3DTexture(Uint8Array.from({ length: NOISE_SIDE ** 3 }, (_, i) => cornerOf(i) * 256), NOISE_SIDE, NOISE_SIDE, NOISE_SIDE);
+export const noise = new Data3DTexture(Uint8Array.from({ length: NOISE_SIDE ** 3 }, (_, i) => cornerOf(i) * 256), NOISE_SIDE, NOISE_SIDE, NOISE_SIDE);
 noise.format = RedFormat;
 noise.minFilter = noise.magFilter = LinearFilter;
 noise.wrapS = noise.wrapT = noise.wrapR = RepeatWrapping;
 noise.unpackAlignment = 1;
 noise.needsUpdate = true;
+
+/** How a star looks, apart from its colour; without one it is like the Sun. */
+export interface Make { giant: number; seed: number; cell: number; calm: number; spots: number; flat: number }
+const SUNLIKE: Make = { giant: 0, seed: 0, cell: 1, calm: 0, spots: 0, flat: 0 };
 
 export class Globe implements Model {
   /** From this radius on the small map would look soft. */
@@ -173,40 +228,65 @@ export class Globe implements Model {
   readonly root = new Group();
   private readonly spin = new Quaternion();
   private readonly lean = new Quaternion();
+  private readonly shape = new Vector3();
+  private way = 1;
+  /** Towards its planet, for a moon that always turns the same side there. */
+  hub: Vector3 | null = null;
+  /** Where the Sun stands, for as long as the light has to come from there and not from beside the viewer, and how much of it does. */
+  sun: { toward: Vector3; share: number } | null = null;
   private readonly shared = {
     uRim: { value: new Color() }, uLight: { value: new Vector3() }, uLightObject: { value: new Vector3() },
-    uBright: { value: 1 }, uTime: { value: 0 }, uEye: { value: new Vector3() },
+    uBright: { value: 1 }, uSolid: { value: 1 }, uTime: { value: 0 }, uEye: { value: new Vector3() },
+    uShape: { value: new Vector2(1, 1) }, uUnder: { value: 0 },
   };
+  private readonly tone = { value: 1 };
+  private readonly halo = { value: 0 };
   private readonly night: Surface | null = null;
-  private readonly surface: Mesh;
+  private readonly surface: Mesh<SphereGeometry, ShaderMaterial>;
   private readonly look: Surface | null = null;
   private base = 0;
   private since = -1;
 
-  /** A planet with a map, or any star, which is drawn from noise in its colour. */
-  constructor(color: string, readonly body?: Body, anisotropy = 1) {
-    const { shared } = this;
+  /** A planet with a map, or any star, which is drawn from noise in its colour; `make` tells one star from another. */
+  constructor(color: string, readonly body?: Body, anisotropy = 1, make = SUNLIKE) {
+    const { shared } = this, star = { uGiant: { value: make.giant }, uSeed: { value: make.seed }, uFlat: { value: make.flat } };
     shared.uRim.value.set(color);
-    const isStar = !body || !!body.star;
+    const isStar = !body || !!body.star, flat = body?.flat ?? make.flat;
+    // A star's size is that of its equator, a planet's its mean one.
+    shared.uShape.value.set(1, 1 - flat).multiplyScalar(isStar ? 1 : (1 - flat) ** (-1 / 3));
     if (!isStar) this.look = new Surface(`maps/${body.key}${body.fine ? '-small' : ''}`, body.fine ? `maps/${body.key}` : null, anisotropy, !!body.planet || !!body.minor, body.relief ? `maps/${body.key}-relief` : null, body.finest ? `maps/${body.key}-large` : null);
+    if (this.look && body?.locked) this.look.roughness = 0.5;
     if (body?.lit) this.night = new Surface(`maps/${body.key}-night`, null, anisotropy, true);
     const uniforms: Record<string, { value: unknown }> = {
-      ...shared, uNoise: { value: noise }, uMap: this.look?.map ?? { value: null }, uRelief: this.look?.relief ?? { value: null }, uRough: this.look?.rough ?? { value: 0 }, uGrain: { value: body?.grain ?? 0 },
-      uTone: { value: body?.tone ?? 1 }, uRinged: { value: body?.rings ? 1 : 0 },
+      ...shared, ...star, uCell: { value: make.cell }, uCalm: { value: make.calm }, uSpots: { value: make.spots }, uNoise: { value: noise }, uMap: this.look?.map ?? { value: null }, uRelief: this.look?.relief ?? { value: null }, uRough: this.look?.rough ?? { value: 0 }, uGrain: { value: body?.grain ?? 0 },
+      uTone: this.tone, uAir: { value: Math.min(1, body?.halo ?? 0) }, uRinged: { value: body?.rings ? 1 : 0 },
       uNightMap: this.night?.map ?? { value: null }, uLit: { value: body?.lit ? 1 : 0 },
     };
-    this.surface = new Mesh(sphere, new ShaderMaterial({ vertexShader: GLOBE_VERTEX, fragmentShader: isStar ? STAR_FRAGMENT : PLANET_FRAGMENT, uniforms }));
+    this.surface = new Mesh(sphere, new ShaderMaterial({ vertexShader: isStar ? STAR_VERTEX : GLOBE_VERTEX, fragmentShader: isStar ? STAR_FRAGMENT : PLANET_FRAGMENT, uniforms }));
     this.root.add(this.surface);
-    this.lean.setFromAxisAngle(new Vector3(-0.35, 0, -1).normalize(), ((body ?? SUN).tilt * Math.PI) / 180);
+    const { tilt, pole } = body ?? SUN;
+    if (body && pole) {
+      const [lon, lat] = pole.map((v) => (v * Math.PI) / 180);
+      this.lean.setFromUnitVectors(Y, new Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)));
+      // Seen from above that pole Venus and Uranus turn the other way.
+      this.way = tilt > 90 ? -1 : 1;
+    } else this.lean.setFromAxisAngle(new Vector3(-0.35, 0, -1).normalize(), (tilt * Math.PI) / 180);
     const halo = new Mesh(shell, new ShaderMaterial({
       vertexShader: GLOBE_VERTEX, fragmentShader: HALO_FRAGMENT, side: BackSide, transparent: true, depthWrite: false, blending: AdditiveBlending,
-      uniforms: { ...shared, uHalo: { value: (body ?? SUN).halo }, uEven: { value: isStar ? 1 : 0 } },
+      uniforms: { ...shared, uHalo: this.halo, uEven: { value: isStar ? 1 : 0 }, uAxis: { value: this.axis }, ...star, uNoise: { value: noise } },
     }));
+    halo.quaternion.copy(this.lean);
     this.root.add(halo);
     if (body?.lit) {
       const aurora = new Mesh(curtain, new ShaderMaterial({ vertexShader: GLOBE_VERTEX, fragmentShader: AURORA_FRAGMENT, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, uniforms: { ...shared, uNoise: { value: noise } } }));
       aurora.renderOrder = 3;
       this.surface.add(aurora);
+    }
+    if (body?.plume) {
+      const plume = new Mesh(new PlaneGeometry(2, 1), new ShaderMaterial({ vertexShader: GEYSER_VERTEX, fragmentShader: GEYSER_FRAGMENT, side: DoubleSide, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { ...shared, uNoise: { value: noise } } }));
+      plume.renderOrder = 3;
+      plume.frustumCulled = false;
+      this.surface.add(plume);
     }
     if (body?.rings) {
       const ring = new Mesh(new RingGeometry(...body.rings, 200, 1).rotateX(-Math.PI / 2), new ShaderMaterial({
@@ -222,18 +302,42 @@ export class Globe implements Model {
 
   get ready() { return !this.look || this.look.ready; }
 
-  /** Hands one loaded map to the graphics card. Once per frame, so that no frame has to take them all. */
+  /** Hands one loaded map, or a strip of a large one, to the graphics card. Once per frame, so that no frame has to take them all. */
   static prepare(renderer: WebGLRenderer) {
-    const next = waiting.shift();
-    if (!next) return;
-    const map = sent(renderer, next.picture, next.anisotropy, !next.plain, false, next.plain);
-    next.picture.close();
-    next.done(map);
+    const [one] = waiting;
+    if (!one) return;
+    const { strips, width, height, rows, anisotropy, plain } = one, strip = strips[one.next], card = cardOf(renderer), gl = card ? null! : renderer.getContext() as WebGL2RenderingContext;
+    if (card) {
+      one.map ??= pasted(card, width, height, anisotropy, !plain, plain);
+      card.pasting.paste(idOf(one.map), strip, one.next * rows);
+      if (one.next === strips.length - 1) card.pasting.end(idOf(one.map));
+    } else if (strips.length === 1) one.map = sent(renderer, strip, anisotropy, !plain, false, plain);
+    else {
+      const [inside, format] = kindOf(gl, !plain, plain);
+      if (!one.map) {
+        one.map = begun(renderer, anisotropy);
+        onto(renderer, one.map, () => gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, inside, width, height));
+      }
+      onto(renderer, one.map, () => {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, one.next * rows, format, gl.UNSIGNED_BYTE, strip);
+        if (one.next === strips.length - 1) gl.generateMipmap(gl.TEXTURE_2D);
+      });
+    }
+    strip.close();
+    if (++one.next < strips.length) return;
+    waiting.shift();
+    one.done(one.map!);
   }
 
   face(toward: Vector3, up: Vector3, time: number) {
     this.look?.sharpen();
     this.turn(toward, up, time);
+  }
+
+  /** The turn that brings the middle of the map under a star, or a moon's near side under its planet. */
+  private noon(star: Vector3) {
+    const { x, z } = star.clone().applyQuaternion(this.lean.clone().invert());
+    return Math.atan2(-z, x);
   }
 
   /** Turns the best known side to the viewer. */
@@ -247,6 +351,14 @@ export class Globe implements Model {
     this.since = time;
   }
 
+  /** Where a place on its ground was in the last picture, from -1 to 1, if it is on the side that is seen; `camera` only lends itself. `middle` is the longitude in the middle of its map. */
+  spot([lat, lon]: [number, number], middle: number, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3): { x: number; y: number } | null {
+    frame(camera, slot, toward, up);
+    const a = (lat * Math.PI) / 180, u = ((lon - middle) / 360 + 0.5) * 2 * Math.PI, at = new Vector3(-Math.cos(u) * Math.cos(a), Math.sin(a), Math.sin(u) * Math.cos(a)).applyQuaternion(this.surface.quaternion);
+    if (at.dot(camera.position) < 1.12) return null;
+    return at.project(camera);
+  }
+
   draw(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, slot: Slot, toward: Vector3, up: Vector3, time: number) {
     frame(camera, slot, toward, up);
     if (this.since < 0) this.turn(toward, up, time);
@@ -254,13 +366,23 @@ export class Globe implements Model {
     // The large map has 4096 points around the globe. A phone is too small to show more, and has no room for it.
     if (slot.radius * renderer.domElement.height * Math.PI > 4096 * 1.2 && Math.min(screen.width, screen.height) > 600) this.look?.polish();
     // A world known from one side only sways instead of turning, so that this side stays in view.
-    const turn = this.body?.front === undefined ? time * 0.025 + 2.2 : this.night ? this.base + (time - this.since) * 0.02 : this.base + 0.4 * Math.sin((time - this.since) * 0.06);
-    this.spin.setFromAxisAngle(Y, turn);
+    const turn = this.body?.front === undefined ? this.way * time * 0.025 + 2.2 : this.night ? this.base + (time - this.since) * 0.02 : this.base + 0.4 * Math.sin((time - this.since) * 0.06);
+    this.spin.setFromAxisAngle(Y, this.body?.locked && this.sun ? this.noon(this.sun.toward) : this.hub ? this.noon(this.hub) + (0.5 - this.body!.near!) * 2 * Math.PI : turn);
     this.surface.quaternion.copy(this.lean).multiply(this.spin);
-    this.shared.uLight.value.copy(SHOULDER).lerp(EVENING, this.night ? 1 - smooth(1.6, 2.2, slot.radius) : 0).normalize().applyQuaternion(camera.quaternion);
-    this.shared.uLightObject.value.copy(this.shared.uLight.value).applyQuaternion(this.surface.quaternion.clone().invert());
-    this.shared.uEye.value.copy(camera.position).applyQuaternion(this.surface.quaternion.clone().invert());
+    const aside = 1 - smooth(1.6, 2.2, slot.radius);
+    this.shared.uLight.value.copy(SHOULDER).lerp(this.night ? EVENING : SIDE, aside).normalize().applyQuaternion(camera.quaternion);
+    if (this.sun) this.shared.uLight.value.lerp(this.sun.toward, this.sun.share).normalize();
+    this.tone.value = (this.body?.tone ?? 1) * (this.night ? 1 : mix(1, KEY, aside));
+    const back = this.surface.quaternion.clone().invert(), { x: wide, y: high } = this.shared.uShape.value, squash = this.shape.set(wide, high, wide);
+    this.shared.uLightObject.value.copy(this.shared.uLight.value).applyQuaternion(back).divide(squash).normalize();
+    this.shared.uEye.value.copy(camera.position).applyQuaternion(back).divide(squash);
+    // The Sun shines on one side of the rings only. The lamp that stands beside the viewer otherwise is not that strict.
+    this.shared.uUnder.value = this.sun && this.shared.uLightObject.value.y * this.shared.uEye.value.y < 0 ? this.sun.share : 0;
     this.shared.uBright.value = slot.bright;
+    // While it comes into view the sky shows through it; a dark disc would stand out against the Milky Way.
+    this.shared.uSolid.value = slot.solid ?? 1;
+    this.surface.material.transparent = (slot.solid ?? 1) < 1;
+    this.halo.value = (this.body ?? SUN).halo * (slot.glow ?? 1);
     this.shared.uTime.value = time;
     scene.add(this.root);
     renderer.clearDepth();

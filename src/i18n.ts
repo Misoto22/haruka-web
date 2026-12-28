@@ -60,9 +60,9 @@ export function inEvery<T>(run: (code: Language) => T): T[] {
 }
 
 const steady: [node: HTMLElement, words: () => string[]][] = [];
-/** Keeps the room of the longest of its words in any language, so that nothing moves when they change. */
-export function hold(node: HTMLElement, words: () => string | string[]) {
-  steady.push([node, () => inEvery(words).flat()]);
+/** Keeps the room of the longest of its words, so that nothing moves when they change. Each language has its own: with room for a longer one, words would stand unevenly. */
+export function hold(node: HTMLElement, words: () => string[]) {
+  steady.push([node, words]);
   // It can be measured once it is on the screen.
   let seen = false;
   new ResizeObserver(() => { const now = node.offsetWidth > 0; if (now && !seen) reserve(steady.find(([other]) => other === node)!); seen = now; }).observe(node);
@@ -75,6 +75,7 @@ function reserve([node, words]: (typeof steady)[number]) {
   if (width) node.style.minWidth = `${width}px`;
 }
 addEventListener('resize', () => steady.forEach(reserve));
+onLanguage(() => steady.forEach(reserve));
 
 /** British dates, as the English words are. */
 const region = () => (language === 'en' ? 'en-GB' : language);

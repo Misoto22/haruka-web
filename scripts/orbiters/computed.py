@@ -10,6 +10,7 @@ and meets the planet on the day of the arrival (Lambert's problem), then the pla
     uv run scripts/orbiters/computed.py
 
 `leaves` is how fast each goes away from the Earth, in AU a day; scripts/climbs.py leads the launch over into it.
+`meets` is how fast each comes up to its planet, in km/s; braked.py checks and builds the arrival with it.
 """
 import math
 
@@ -34,17 +35,18 @@ def kepler(r0, v0, t):
         if abs(dx) < 1e-12: break
     z = x * x / a; c = (1 - math.cos(math.sqrt(z))) / z if z > 1e-9 else .5; k = (math.sqrt(z) - math.sin(math.sqrt(z))) / math.sqrt(z)**3 if z > 1e-9 else 1 / 6
     return (1 - x * x / n0 * c) * r0 + (t - x**3 * k / math.sqrt(GM)) * v0
-ways, leaves = {}, {}
+ways, leaves, meets = {}, {}, {}
 for key, (planet, left, met, turns, end) in JOBS.items():
     t0, r0, u0 = at("399", left); t1, r1, u1 = at(planet, met); best = None
     for low in (True, False) if turns else (True,):
         v0, v1 = izzo2015(GM, r0, r1, t1 - t0, M=turns, prograde=True, low_path=low)[:2]
         away, near = (np.linalg.norm(d) * AU_KM / 86400 for d in (v0 - u0, v1 - u1))
         print(key, "low" if low else "high", "leaves at %.2f km/s (C3 %.1f), arrives at %.2f km/s; misses by %.1e AU" % (away, away**2, near, np.linalg.norm(kepler(r0, v0, t1 - t0) - r1)))
-        if best is None or away + near < best[0]: best = (away + near, v0, v0 - u0)
+        if best is None or away + near < best[0]: best = (away + near, v0, v0 - u0, v1 - u1)
     n = int(t1 - t0); rows = [[t0 + (t1 - t0) * k / n - J2000, *kepler(r0, best[1], (t1 - t0) * k / n)] for k in range(n + 1)]
     rows += [[r[0] - J2000, *r[1:4]] for r in table(planet, SUN, "VECTORS", met, end, "1d")[1:]]
+    meets[key] = [round(float(v) * AU_KM / 86400, 4) for v in best[3]]
     leaves[key] = [round(float(v), 7) for v in best[2]]
     ways[key] = [[round(float(p[0]), 2), *(round(float(v), 4) for v in p[1:])] for p in thin(rows)]
     print(key, len(rows), "->", len(ways[key]))
-save(ways=ways, leaves=leaves)
+save(ways=ways, leaves=leaves, meets=meets)

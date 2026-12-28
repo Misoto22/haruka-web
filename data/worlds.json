@@ -1,0 +1,13 @@
+{
+  "star":{"key":"trappist1","latin":"TRAPPIST-1","at":[346.6264,-5.0435,12.47],"size":0.1192,"mass":0.0898,"light":0.000553,"kelvin":2566,"years":7600000000,"spin":3.3,"color":"#ff8a45"},
+  "music":"aphelion",
+  "planets":[
+    {"key":"trappist1b","latin":"TRAPPIST-1b","days":1.51088432,"passed":7322.514193,"far":0.01154,"size":1.116,"mass":1.374,"light":4.153,"glow":"#8a5a44","halo":0,"grain":0.3,"aside":1.7,"high":0.18,"tone":1.35},
+    {"key":"trappist1c","latin":"TRAPPIST-1c","days":2.42179346,"passed":7282.8113871,"far":0.0158,"size":1.097,"mass":1.308,"light":2.214,"glow":"#c98a4e","halo":0,"grain":0.3,"aside":1.6,"high":0.14},
+    {"key":"trappist1d","latin":"TRAPPIST-1d","days":4.04978035,"passed":7670.1463014,"far":0.02227,"size":0.788,"mass":0.388,"light":1.115,"glow":"#d8b074","halo":0.2,"grain":0.3,"aside":1.45,"high":0.12},
+    {"key":"trappist1e","latin":"TRAPPIST-1e","days":6.09956479,"passed":7660.3676621,"far":0.02925,"size":0.92,"mass":0.692,"light":0.646,"glow":"#7fb4d8","halo":0.9,"grain":0.12,"aside":1.35,"high":0.16},
+    {"key":"trappist1f","latin":"TRAPPIST-1f","days":9.20659399,"passed":7671.3737299,"far":0.03849,"size":1.045,"mass":1.039,"light":0.373,"glow":"#a9bccb","halo":0.5,"grain":0.2,"aside":1.55,"high":0.12},
+    {"key":"trappist1g","latin":"TRAPPIST-1g","days":12.3535557,"passed":7665.3628439,"far":0.04683,"size":1.129,"mass":1.321,"light":0.252,"glow":"#9cc3dc","halo":0.8,"grain":0.12,"aside":1.7,"high":0.18},
+    {"key":"trappist1h","latin":"TRAPPIST-1h","days":18.7672745,"passed":7662.5741486,"far":0.06189,"size":0.755,"mass":0.326,"light":0.144,"glow":"#b98a76","halo":0.15,"grain":0.3,"aside":1.5,"high":0.1}
+  ]
+}

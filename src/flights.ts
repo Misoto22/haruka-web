@@ -17,7 +17,13 @@ export interface Pass {
   pace: [number, number];
   times: number[];
   points: Vector3[];
+  /** The way that the probe would have taken without the planet, or without its engine where the planet catches it. */
+  free: Vector3[];
+  /** Set where the planet catches it: when it is nearest again after one round, when the engine starts and stops, and where it is farthest out. */
+  caught?: { end: number; burn: [number, number]; top: { time: number; at: Vector3 } };
 }
+/** When the table of a pass ends. */
+export const endOf = ({ at, half, caught }: Pass) => caught?.end ?? at + half;
 const passes = new Map<string, Pass[]>();
 /** The fly-by that a stop of a flight stands for. */
 export const passAt = (body: Body, time: number) => passes.get(body.key)?.find(({ at }) => Math.abs(at - time) < 3 * DAY);
@@ -98,6 +104,8 @@ let loading: Promise<void> | null = null, ready = false, failed = false;
 /** Without the tables the others are told from their coarser ways. */
 export const isReady = (body: Body) => ready || (failed && known(body));
 export const loadFlights = () => (loading ??= load().catch((error: unknown) => { loading = null; failed = true; throw error; }));
+/** A pass as the tables hold it: days from J2000 or from the nearest point, and kilometres. */
+interface Row { planet: string; at: number; away: number; half: number; pace: number[]; points: number[][] }
 async function load() {
   const [{ default: all }, { default: more }, { default: starts }] = await Promise.all([import('./passes.json'), import('./orbiters.json'), import('./climbs.json')]);
   const ways: Record<string, number[][]> = { ...all.ways, ...more.ways };
@@ -107,10 +115,21 @@ async function load() {
     const body = bodyOf(key)!, whole = ways[key];
     if (SITES[key].near) { if (SITES[key].near.on) flights.set(key, looping(body)); } else flights.set(key, begun(body, whole ? through(whole) : body.way!));
   }
-  for (const [key, list] of Object.entries({ ...all.passes, ...more.passes })) passes.set(key, list.map(({ planet, at, half, away, pace, points }) => ({
-    planet: bodyOf(planet)!, at: timeAt(at), half: half * DAY, away, pace: pace as [number, number],
-    times: points.map(([day]) => timeAt(at + day)), points: points.map(([, x, y, z]) => new Vector3(x, z, -y).divideScalar(AU_KM)),
-  })));
+  const place = ([x, y, z]: number[]) => new Vector3(x, z, -y).divideScalar(AU_KM);
+  const told = ({ planet, at, half, away, pace, points }: Row) => ({
+    planet: bodyOf(planet)!, at: timeAt(at), half: half * DAY, away, pace: pace as [number, number], times: points.map(([day]) => timeAt(at + day)), points: points.map((row) => place(row.slice(1))),
+  });
+  for (const [key, list] of Object.entries<(Row & { free: number[] })[]>({ ...all.passes, ...more.passes })) passes.set(key, list.map((row) => {
+    const pass = told(row), near = place(row.free), way = new Vector3(row.free[3], row.free[5], -row.free[4]), long = pass.points[0].length();
+    return { ...pass, free: Array.from({ length: 61 }, (_, i) => near.clone().addScaledVector(way, long * (-1 + (i / 60) * 1.7))) };
+  }));
+  for (const [key, row] of Object.entries<Row & { free: number[][]; burn: number[] }>(more.catches)) {
+    const pass = told(row), { times, points } = pass, on = points.map((p, i) => (times[i] > pass.at ? p.length() : 0)), far = on.indexOf(Math.max(...on));
+    passes.set(key, [...(passes.get(key) ?? []), {
+      ...pass, free: row.free.map((one) => place(one.slice(1))),
+      caught: { end: times.at(-1)!, burn: row.burn.map((day) => timeAt(row.at + day)) as [number, number], top: { time: times[far], at: points[far] } },
+    }]);
+  }
   ready = true;
 }
 /** The way around the Sun on which a flight is told. */

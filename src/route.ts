@@ -1,9 +1,9 @@
 import { Vector3, type WebGLRenderer } from 'three';
 import { bodyOf, EARTH, placeAt, type Body } from './bodies';
 import { CRAFTS } from './crafts';
-import { clamp, ease, mix, smooth } from './curves';
-import { BRAKES, BURNS } from './burns';
-import { awayAt, climbOf, passedAt, flownAt, launchOf, passAt, type Pass } from './flights';
+import { clamp, ease, mix, smooth, steps } from './curves';
+import { BURNS, HELD } from './burns';
+import { awayAt, climbOf, endOf, passedAt, flownAt, launchOf, passAt, type Pass } from './flights';
 import { dayWords, t } from './i18n';
 import { sign } from './icons';
 import type { Launch } from './launch';
@@ -26,6 +26,8 @@ const evenly = (t: number, soft = 0.1) => (t < soft ? t * t / (2 * soft) : t > 1
 /** The larger of two, without a sudden turn where one takes over from the other. */
 const larger = (a: number, b: number, soft: number) => (b <= a - soft ? a : b >= a + soft ? b : a + (b - a + soft) ** 2 / (4 * soft));
 const WAIT = 4;
+/** And before that, while the view is still what it was: a launch that comes late is worth more than none. */
+const HOLD = 12;
 /** How much of the line the launch takes, where the way from one stop to the next is 1. */
 const HEAD = 0.7;
 
@@ -38,6 +40,11 @@ export const leftAt = ({ craft }: Body) => { const stop = craft?.stops?.find(([k
 
 /** Seconds that a stop is shown from close by, and how long the view takes to get there and back. */
 const SCENE = { pass: 10.5, burn: 8, near: 2.4, back: 2 };
+/** Where a planet catches the probe: seconds at which its engine starts and stops, at which the view begins to draw back, and at which the first round is over. */
+const CATCH = { lit: 4.6, out: 7.8, back: 9.6, round: 16.6, end: 17.4 };
+const lengthOf = ({ pass }: Pick<Scene, 'pass'>) => (pass?.caught ? CATCH.end : pass ? SCENE.pass : SCENE.burn);
+/** The same moments in the time that `passed` counts. */
+const marks = ({ at, half, caught }: Pass) => { const [lit, out] = caught!.burn.map((time) => (time - at) / half), end = (caught!.end - at) / half; return { lit, out, back: Math.max(out * 1.5, Math.min(1, end / 4)), end }; };
 /** A stop that is worth a closer look: the hours around a fly-by, or an engine that burns. */
 export interface Scene { key: string; stop: number; pass?: Pass; t: number; gain: number; live: boolean }
 
@@ -57,8 +64,12 @@ export class Route {
   lift: Launch | null = null;
   private launch: Launch | null = null;
   private closed = false;
+  /** Whether the launch cannot come at all. */
+  private missed = false;
   /** Seconds to go on waiting for the launch to load; without it the line sets off. */
   wait = 0;
+  /** Seconds to go on showing what is there, before it goes dark for a launch that has not loaded. */
+  private hold = 0;
   /** Set while the picture goes dark, because what comes next lies years away. */
   private cut: object | null = null;
   /** Whether the line goes on by itself after the launch. */
@@ -91,14 +102,14 @@ export class Route {
     this.near = SITES[body.key]?.near?.reach;
     this.short = !!this.near && (!SITES[body.key].near!.on || !climbOf(body));
     this.head = this.short ? 1 : SITES[body.key] && !still ? HEAD : 0;
-    if (SITES[body.key]) void import('./launch').then(({ Launch }) => { if (!this.closed) this.launch = new Launch(body, sharpness, climbOf(body)); }, () => { this.wait = 0; });
+    if (SITES[body.key]) void import('./launch').then(({ Launch }) => { if (!this.closed) this.launch = new Launch(body, sharpness, climbOf(body)); }, () => { this.wait = this.hold = 0; this.missed = true; });
     const { launched, stops = [], ended } = body.craft!;
     this.over = !!ended;
     this.fresh = this.over;
     this.keys = [HOME, ...stops.map(([key]) => key), ended ? OVER : END];
     this.paces = [undefined, ...stops.map(([, , pace]) => pace), undefined];
     this.times = [SITES[body.key] ? launchOf(body) : noon(launched), ...stops.map(([, day]) => noon(day)), ended ? noon(ended) : Date.now()];
-    this.spans = this.times.map((time, i) => { const pass = !still && i && i < this.keys.length - 1 ? passAt(body, time) : undefined; return pass ? [pass.at - pass.half, pass.at + pass.half] : [time, time]; });
+    this.spans = this.times.map((time, i) => { const pass = !still && i && i < this.keys.length - 1 ? passAt(body, time) : undefined; return pass ? [pass.at - pass.half, endOf(pass)] : [time, time]; });
     if (SITES[body.key]) this.spans[0] = [this.times[0], awayAt(body)];
     this.legs = this.times.slice(1).map((_, i) => clamp((this.near ? (this.spans[i + 1][0] - this.spans[i][1]) / DAY / YEAR * 2 : turnsOf(body, this.spans[i][1], this.spans[i + 1][0])) * TURN, LEG, TURNS));
     this.pos = this.run = this.last;
@@ -123,11 +134,11 @@ export class Route {
   /** The stop that was passed last. */
   get stop() { return this.short ? (this.head + this.mark > 0.96 && !this.jump ? 1 : 0) : Math.min(this.last, Math.floor(this.pos + 0.02)); }
   /** Whether the picture runs by itself. */
-  get moving() { return this.playing || !!this.lift || !!this.scene || this.wait > 0 || !!this.jump || !!this.cut || Math.abs(this.wanted - this.zoom) > 0.002; }
+  get moving() { return this.playing || !!this.lift || !!this.scene || this.wait > 0 || this.hold > 0 || !!this.jump || !!this.cut || Math.abs(this.wanted - this.zoom) > 0.002; }
   /** Whether the launch still shows the way as it hangs on the Earth, before both can be told apart from afar. */
   get tied() { const { lift } = this; return !!lift && !!climbOf(this.body) && lift.t < lift.length - 4.8; }
   /** While it winds back, no stop is told. */
-  get winding() { return !!this.cut || (this.wait > 0 && !this.lift); }
+  get winding() { return !!this.cut || this.hold > 0 || (this.wait > 0 && !this.lift); }
 
   /** How far the view has left the line for what is shown from close by. */
   get nearness() { return this.scene ? ease(this.scene.gain) : 0; }
@@ -142,18 +153,23 @@ export class Route {
     if (scene?.live && scene.pass) return scene.pass.at + this.passed * scene.pass.half;
     return within ? mix(time, scene!.pass!.at + this.passed * scene!.pass!.half, within) : time;
   }
-  /** Time in a fly-by, from -1 to 1; it goes slower where the planet pulls hardest. */
+  /** Time in a fly-by, from -1 to 1; it goes slower where the planet pulls hardest. After a catch it runs on for a whole round, evenly but for its two ends. */
   get passed() {
-    const { t } = this.scene!, s = clamp((t - SCENE.near * 0.5) / (SCENE.pass - SCENE.near * 0.5)) * 2 - 1;
+    const { t, pass } = this.scene!;
+    if (pass?.caught) { const { lit, out, back, end } = marks(pass); return steps([SCENE.near * 0.5, CATCH.lit, CATCH.out, CATCH.back, CATCH.round], [-1, lit, out, back, end], t); }
+    const s = clamp((t - SCENE.near * 0.5) / (SCENE.pass - SCENE.near * 0.5)) * 2 - 1;
     return s * mix(0.3, 1, Math.abs(s));
   }
+  /** How far the view has drawn back from the planet to show the whole first round, from 0 to 1. */
+  get wide() { const { scene } = this; return scene?.pass?.caught ? smooth(CATCH.back - 0.4, CATCH.back + 2.4, scene.t) : 0; }
+  /** How far ahead the way past a planet is shown: the end of a first round would lie across its beginning, until the view is wide enough for both. */
+  get soon() { const { pass } = this.scene!; if (!pass?.caught) return 1; const { back, end } = marks(pass); return back * (end / back) ** this.wide; }
   /** How strongly the engine blows. */
   get thrust() {
-    const { scene, body } = this;
+    const { scene } = this;
     if (!scene) return 0;
     if (!scene.pass) return smooth(2.6, 3, scene.t) * (1 - smooth(SCENE.burn - 0.8, SCENE.burn, scene.t));
-    const [planet, minutes] = BRAKES[body.key] ?? [], off = Math.abs(this.time - scene.pass.at) / 60_000;
-    return planet === scene.pass.planet.key ? 1 - smooth(minutes!, minutes! + 6, off) : 0;
+    return scene.pass.caught ? smooth(CATCH.lit - 0.15, CATCH.lit + 0.15, scene.t) * (1 - smooth(CATCH.out - 0.15, CATCH.out + 0.15, scene.t)) : 0;
   }
   /** Where the probe is, in AU around the Sun. */
   get at() {
@@ -189,7 +205,7 @@ export class Route {
   /** How far above the ground something that stays near the Earth is today, in AU. */
   private apart() { return Math.max(0, (this.short ? besideAt(this.body, Date.now()) : this.at).length() - EARTH.radiusKm / AU_KM); }
 
-  private halt() { this.playing = false; this.lift = null; if (this.scene) this.scene.live = false; this.wait = 0; if (!this.leaving) this.jump = this.cut = null; }
+  private halt() { this.playing = false; this.lift = null; if (this.scene) this.scene.live = false; this.wait = this.hold = 0; if (!this.leaving) this.jump = this.cut = null; }
 
   /** Anywhere on the line, the launch included. It stays there until it is told to go on. */
   private drag(value: number) {
@@ -217,7 +233,11 @@ export class Route {
   /** What happens once the view has come: the moment asked for, or else the launch. */
   begin(film: boolean) { if (this.wish) this.moment(this.wish); else if (film) this.rewind(); else this.fresh = false; }
   /** Back to the launch, and off from there. */
-  rewind() { this.pass(0, () => this.start(true)); }
+  rewind() {
+    if (SITES[this.body.key] && !this.still && !this.missed && !this.launch?.ready && !this.launch?.failed) { this.hold = HOLD; return; }
+    this.hold = 0;
+    this.pass(0, () => this.start(true));
+  }
   /** Through the dark to another place on the line: to wind back would whirl everything around the Sun. */
   private pass(to: number, then?: () => void) {
     const cut = this.cut = {};
@@ -281,7 +301,7 @@ export class Route {
     const { scene } = this;
     if (scene) {
       if (scene.live && this.playing) scene.t += dt;
-      const on = scene.live && scene.t < (scene.pass ? SCENE.pass : SCENE.burn);
+      const on = scene.live && scene.t < lengthOf(scene);
       if (!on || this.playing) scene.gain = clamp(scene.gain + (on ? dt / SCENE.near : -dt / (scene.live ? SCENE.back : SCENE.back / 2)));
       if (!on && scene.gain === 0) {
         this.scene = null;
@@ -290,7 +310,10 @@ export class Route {
       }
     }
     this.zoom += (this.wanted - this.zoom) * (still ? 1 : 1 - Math.exp(-dt * 9));
-    if (this.wait > 0 && !this.lift) {
+    if (this.hold > 0) {
+      this.hold -= dt;
+      if (this.launch?.ready || this.launch?.failed || this.missed || this.hold <= 0) { this.hold = 0; this.pass(0, () => this.start(true)); }
+    } else if (this.wait > 0 && !this.lift) {
       this.wait = still || this.launch?.failed ? 0 : this.wait - dt;
       if (this.launch?.ready) { this.wait = 0; this.start(this.onward); }
     } else if (this.lift) {
@@ -345,7 +368,7 @@ export class Route {
     const { mark } = this;
     this.range.value = String(mark);
     this.range.style.setProperty('--at', this.along(mark));
-    const { time } = this, day = dayWords(new Date(time).toISOString().slice(0, 10), { year: 'numeric', month: 'short' }), far = this.lift && this.lift.reveal < 0.5 ? t.route.high(inWords(this.lift.height / AU_KM)) : this.near ? t.route.high(inWords(this.apart())) : t.route.far(t.au(this.at.length()));
+    const { time } = this, day = dayWords(new Date(time).toISOString().slice(0, 10), this.scene?.live && this.scene.pass ? undefined : { year: 'numeric', month: 'short' }), far = this.lift && this.lift.reveal < 0.5 ? t.route.high(inWords(this.lift.height / AU_KM)) : this.near ? t.route.high(inWords(this.apart())) : t.route.far(t.au(this.at.length()));
     const write = (selector: string, text: string) => { const node = pick(selector); if (node.textContent !== text) node.textContent = text; };
     write('#route .date', day);
     write('#route .far', far);
@@ -359,7 +382,7 @@ export class Route {
   /** What there is to say about the stop that was passed last. */
   words() {
     const { stop, body } = this, key = this.keys[stop], time = this.times[stop], { facts, route } = t, site = SITES[body.key] as Site | undefined;
-    const pass = passAt(body, time), at = flownAt(body, time), pace = this.paces[stop] ?? (at.distanceTo(flownAt(body, time - DAY)) * AU_KM) / 86_400;
+    const pass = passAt(body, time), held = heldAt(body, key, this.keys), at = flownAt(body, time), pace = this.paces[stop] ?? (at.distanceTo(flownAt(body, time - DAY)) * AU_KM) / 86_400;
     return {
       date: dayWords(new Date(time).toISOString().slice(0, 10)), title: nameOf(key), about: route.about[`${body.key}.${key}`] ?? route.about[key],
       facts: !stop && site ? [
@@ -367,7 +390,7 @@ export class Route {
         [...route.site(site.port, site.complex), site.flags[0]] as Fact, [...facts.rocket(body.craft!.rocket), site.flags[site.flags.length - 1]] as Fact, route.liftoff(site.at.slice(11, 16)),
       ] : this.near ? [[t.from(t.names.earth), inWords(this.apart())] as [string, string], facts.flown((time - this.times[0]) / DAY / 365.25)] : [
         [t.from(t.names.sun), t.au(at.length())] as [string, string],
-        ...(stop ? [facts.flown((time - this.times[0]) / DAY / 365.25), ...(pass ? [route.nearest(t.names[pass.planet.key], inWords(pass.away / AU_KM)), ...(BRAKES[body.key]?.[0] === pass.planet.key ? [] : [paceWords(pass.pace)])] : [facts.speed(pace)])] : []), facts.zone(zoneOf(body, time)),
+        ...(stop ? [facts.flown((time - this.times[0]) / DAY / 365.25), ...(pass ? [route.nearest(t.names[pass.planet.key], inWords(pass.away / AU_KM)), pass.caught ? route.round((pass.caught.end - pass.at) / DAY) : paceWords(pass.pace)] : held ? [] : [facts.speed(pace)])] : []), held ? route.around(t.names[held]) : facts.zone(zoneOf(body, time)),
       ],
     };
   }
@@ -383,6 +406,12 @@ function turnsOf(body: Body, from: number, to: number) {
     was = at;
   }
   return sum / (2 * Math.PI);
+}
+
+/** Which world a probe goes around at a stop, if it goes around one. */
+function heldAt(body: Body, key: string, keys: string[]) {
+  const held = HELD[body.key] ?? {}, last = keys.slice(0, keys.indexOf(key) + 1).filter((one) => one in held).at(-1);
+  return last && held[last];
 }
 
 /** A fly-by that hardly changed the speed needs only one figure. */

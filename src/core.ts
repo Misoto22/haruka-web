@@ -1,39 +1,13 @@
 import { Quaternion, Vector3 } from 'three';
-import url from './core.wasm?url';
-
-/** What the page has in common with the Mac screen saver and the Apple TV app; written in Rust, in `core/`. */
-interface Core {
-  memory: WebAssembly.Memory;
-  ly_room(bytes: number): number;
-  ly_leave(room: number, bytes: number): void;
-  ly_distance_at(place: number, closest: number): number;
-  ly_place_of(distance: number, closest: number): number;
-  ly_closer_by(factor: number, closest: number): number;
-  ly_stop(quarter: number): number;
-  ly_end(): number;
-  ly_orbit_anomaly(elements: number, time: number): number;
-  ly_orbit_point(elements: number, eccentric: number, out: number): void;
-  ly_moon(time: number, out: number): void;
-  ly_stars(blob: number, bytes: number, low: number, high: number, places: number, magnitudes: number, numbers: number, shades: number): void;
-  ly_shade(step: number, out: number): void;
-  ly_glide_new(from: number, to: number, hub: number): number;
-  ly_glide_seconds(glide: number): number;
-  ly_glide_at(glide: number, t: number, out: number): void;
-  ly_glide_free(glide: number): void;
-}
-
-const core = await (async () => {
-  const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`core.wasm: ${answer.status}`);
-  return (await WebAssembly.instantiate(await answer.arrayBuffer())).instance.exports as unknown as Core;
-})();
+import { smooth } from './curves';
+import { core } from './wasm';
 
 /** A desk in the memory of the core, on which numbers are laid down for it and picked up again. */
 const DESK = 32, desk = core.ly_room(DESK * 8);
 let view = new Float64Array(core.memory.buffer, desk, DESK);
 function numbers() {
   // The memory moves when it grows.
-  if (!view.length) view = new Float64Array(core.memory.buffer, desk, DESK);
+  if (view.buffer !== core.memory.buffer) view = new Float64Array(core.memory.buffer, desk, DESK);
   return view;
 }
 /** The second half of the desk is for answers. */
@@ -88,7 +62,8 @@ export class Glide {
   away = 0;
   private readonly glide: number;
 
-  constructor(from: End, to: End, hub?: Vector3) {
+  /** `soon` turns the head early: between nebulae there is nothing to see behind the one that is left. */
+  constructor(private readonly from: End, private readonly to: End, hub?: Vector3, private readonly soon = false) {
     const n = numbers();
     [from, to].forEach(({ at, eye, turn, size }, i) => n.set([...at.toArray(), ...eye.toArray(), ...turn.toArray(), size], i * 11));
     if (hub) n.set(hub.toArray(), 22);
@@ -104,5 +79,8 @@ export class Glide {
     this.eye.fromArray(n);
     this.turn.fromArray(n, 3);
     [this.heed, this.away] = [n[7], n[8]];
+    if (!this.soon) return;
+    this.heed = smooth(0, 0.45, t);
+    this.turn.slerpQuaternions(this.from.turn, this.to.turn, this.heed);
   }
 }

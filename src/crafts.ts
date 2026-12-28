@@ -21,6 +21,8 @@ export interface Craft {
   view: { middle: [number, number, number]; reach: number; metres: number; mirrored?: boolean };
   /** How it is turned at first, around the vertical and towards the viewer, in radians. */
   pose: [number, number];
+  /** Keeps one side to the Sun, which stands behind it: it only sways instead of turning. */
+  faces?: boolean;
   launched: string;
   /** What carried it up; for the station, its first part. */
   rocket: string;
@@ -63,19 +65,22 @@ export function through(way: number[][]): Way {
   return outward({ epoch, at, speed: at.map((v, i) => (v - from[i]) / (epoch - before)), way });
 }
 
+/** In kilometres, degrees, and days since J2000. */
+export type Low = Record<'km' | 'i' | 'node' | 'nodeRate' | 'along' | 'rate' | 'epoch', number>;
 /** Tilt of the Earth's axis at J2000. */
 const TILT = 23.4393 * RAD;
-/** Close around the Earth. The orbit is right; the place on it is only a guess once the numbers are some weeks old. */
-function low({ km, i, node, nodeRate, along, rate, epoch }: Record<'km' | 'i' | 'node' | 'nodeRate' | 'along' | 'rate' | 'epoch', number>): Way {
-  const point = (days: number, back: number) => {
+/** Close around the Earth. The orbit is right; the place on it is only a guess once the numbers are some weeks old, so `live.ts` may change them. */
+function low(now: Low): Way {
+  const point = (time: number, back: number) => {
+    const { km, i, node, nodeRate, along, rate, epoch } = now, days = daysAt(time) - epoch;
     const u = ((along + rate * days) % 360) * RAD - back, o = (node + nodeRate * days) * RAD, c = Math.cos(i * RAD);
     const x = Math.cos(o) * Math.cos(u) - Math.sin(o) * Math.sin(u) * c, y = Math.sin(o) * Math.cos(u) + Math.cos(o) * Math.sin(u) * c, z = Math.sin(u) * Math.sin(i * RAD);
     return scene([x, y * Math.cos(TILT) + z * Math.sin(TILT), z * Math.cos(TILT) - y * Math.sin(TILT)]).multiplyScalar(km / AU_KM);
   };
   const steps = 240;
   return {
-    at: (time) => point(daysAt(time) - epoch, 0), days: 360 / rate,
-    path: (time) => Array.from({ length: steps + 1 }, (_, n) => point(daysAt(time) - epoch, (n / steps) * 2 * Math.PI)),
+    at: (time) => point(time, 0), get days() { return 360 / now.rate; },
+    path: (time) => Array.from({ length: steps + 1 }, (_, n) => point(time, (n / steps) * 2 * Math.PI)),
   };
 }
 
@@ -148,7 +153,7 @@ export const CRAFTS: Body[] = [
     file: 'lro', view: { middle: [0.9, 0.1, -0.5], reach: 3.6, metres: 1.05 }, pose: [0.7, 0.35], launched: '2009-06-18', rocket: 'Atlas V', agencies: ['NASA'], source: `${NASA}Lunar%20Reconnaissance%20Orbiter%20(B)`,
   }),
   craft('parker', 'Parker Solar Probe', 'probe', undefined, ellipse(orbits.parker), {
-    file: 'parker', view: { middle: [0, 0, 0.4], reach: 3, metres: 1 }, pose: [0.8, 0.3], launched: '2018-08-12', rocket: 'Delta IV Heavy', agencies: ['NASA'], stops: [['venus', '2018-10-03'], ['first', '2018-11-06', 95.3], ['lastVenus', '2024-11-06'], ['closest', '2024-12-24', 190.8]], source: `${NASA}Parker%20Solar%20Probe`,
+    file: 'parker', view: { middle: [0, 0, 0.4], reach: 3, metres: 1 }, pose: [-2.3, 0.3], faces: true, launched: '2018-08-12', rocket: 'Delta IV Heavy', agencies: ['NASA'], stops: [['venus', '2018-10-03'], ['first', '2018-11-06', 95.3], ['lastVenus', '2024-11-06'], ['closest', '2024-12-24', 190.8]], source: `${NASA}Parker%20Solar%20Probe`,
   }),
   craft('messenger', 'MESSENGER', 'probe', 'mercury', ellipse(WORKING.messenger), {
     file: 'messenger', view: { middle: [-0.5, 0, 0], reach: 3.6, metres: 1 }, pose: [-0.6, 0.35], launched: '2004-08-03', rocket: 'Delta II', agencies: ['NASA'], ended: '2015-04-30', then: '2011-04',
@@ -180,8 +185,8 @@ export const CRAFTS: Body[] = [
   craft('newHorizons', 'New Horizons', 'probe', undefined, { way: outward(probes.newHorizons) }, {
     file: 'newHorizons', view: { middle: [0, 0.4, 0.3], reach: 2, metres: 1 }, pose: [0.7, 0.35], launched: '2006-01-19', rocket: 'Atlas V', agencies: ['NASA'], stops: [['jupiter', '2007-02-28'], ['pluto', '2015-07-14'], ['turn', '2015-11-04'], ['arrokoth', '2019-01-01']], source: NEW_HORIZONS,
   }),
-  craft('pioneer11', 'Pioneer 11', 'probe', undefined, { way: outward(probes.pioneer11) }, { ...PIONEER, launched: '1973-04-06', rocket: 'Atlas-Centaur', agencies: ['NASA'], stops: [['jupiter', '1974-12-03'], ['saturn', '1979-09-01'], ['lost', '1995-09-30']], lost: 1995 }),
-  craft('voyager2', 'Voyager 2', 'probe', undefined, { way: outward(probes.voyager2) }, { ...VOYAGER, launched: '1977-08-20', rocket: 'Titan IIIE', agencies: ['NASA'], stops: [['jupiter', '1979-07-09'], ['saturn', '1981-08-26'], ['uranus', '1986-01-24'], ['turn', '1986-02-14'], ['neptune', '1989-08-25'], ['shock', '2007-08-30'], ['edge', '2018-11-05']] }),
+  craft('pioneer11', 'Pioneer 11', 'probe', undefined, { way: outward(probes.pioneer11) }, { ...PIONEER, pose: [2.5, 0.5], launched: '1973-04-06', rocket: 'Atlas-Centaur', agencies: ['NASA'], stops: [['jupiter', '1974-12-03'], ['saturn', '1979-09-01'], ['lost', '1995-09-30']], lost: 1995 }),
+  craft('voyager2', 'Voyager 2', 'probe', undefined, { way: outward(probes.voyager2) }, { ...VOYAGER, pose: [-1.1, 0.5], launched: '1977-08-20', rocket: 'Titan IIIE', agencies: ['NASA'], stops: [['jupiter', '1979-07-09'], ['saturn', '1981-08-26'], ['uranus', '1986-01-24'], ['turn', '1986-02-14'], ['neptune', '1989-08-25'], ['shock', '2007-08-30'], ['edge', '2018-11-05']] }),
   craft('pioneer10', 'Pioneer 10', 'probe', undefined, { way: outward(probes.pioneer10) }, { ...PIONEER, launched: '1972-03-03', rocket: 'Atlas-Centaur', agencies: ['NASA'], stops: [['jupiter', '1973-12-04'], ['neptuneOrbit', '1983-06-13'], ['lost', '2003-01-23']], lost: 2003 }),
   craft('voyager1', 'Voyager 1', 'probe', undefined, { way: outward(probes.voyager1) }, { ...VOYAGER, launched: '1977-09-05', rocket: 'Titan IIIE', agencies: ['NASA'], stops: [['jupiter', '1979-03-05'], ['saturn', '1980-11-12'], ['shock', '2004-12-16'], ['edge', '2012-08-25'], ['lightDay', '2026-11-18']] }),
 ];

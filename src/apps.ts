@@ -3,7 +3,7 @@ import { sign } from './icons';
 import { pick } from './ui';
 
 type Device = 'mac' | 'tablet' | 'phone' | 'tv';
-/** Where the app for each stands in the App Store; written in by `vite.config.ts`. Without an address it is announced as coming: Apple's own badges are only for what can be had there. */
+/** Where the app for each can be had (`data/apps.json`); written in by `vite.config.ts`. Without an address it is announced as coming: Apple's own badges are only for what can be had there. */
 declare const APPS: { key: Device; url: string | null }[];
 /** Names of products are the same in every language. */
 const DEVICES = { mac: ['Mac', 'screen'], tablet: ['iPad', 'tablet'], phone: ['iPhone', 'phone'], tv: ['Apple TV', 'tv'] } as const;
